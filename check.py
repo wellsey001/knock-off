@@ -3,7 +3,7 @@ from html import unescape
 def sh(c,t=60): return subprocess.run("adb shell "+c if not c.startswith("adb") else c,shell=True,capture_output=True,text=True,timeout=t).stdout
 n=0
 def shot(name):
-    subprocess.run(f"adb exec-out screencap -p > x.png && convert x.png -resize 400x -quality 72 s{name}.jpg",shell=True)
+    subprocess.run(f"adb exec-out screencap -p > x.png && python3 -c \"from PIL import Image;i=Image.open('x.png').convert('RGB');i.resize((400,400*i.height//i.width)).save('s{name}.jpg',quality=75)\"",shell=True)
 def nodes():
     sh("uiautomator dump /sdcard/d.xml"); x=sh("cat /sdcard/d.xml")
     return [(unescape(a or ""),(int(l)+int(r))//2,(int(t)+int(b))//2) for a,l,t,r,b in re.findall(r'text="([^"]*)".*?bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"',x)]
