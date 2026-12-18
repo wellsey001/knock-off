@@ -18,9 +18,9 @@ private data class Known(val name: String, val packageName: String, val descript
 private val known = mapOf(
     OWN_REPO to Known("Knock-Off", "com.wellsey.knockoff", "This app: installs and updates all the others.", "docs/icon.png"),
     "Adios" to Known("Ad-iós", "com.wellsey.adios", "An ad-free, privacy-focused YouTube app.", null),
-    "are-we-still-on" to Known("Are We Still On?", "com.wellsey.stillon", "Picks the plans out of your group chats and keeps track of them.", "docs/icon.png"),
+    "are-we-still-on" to Known("Are We Still On?", "com.wellsey.stillon", "Picks the plans out of your group chats.", "docs/icon.png"),
     "bants-android" to Known("Bants", "com.wellsey.bants", "Messaging and servers, run from your own box.", "docs/icon.png"),
-    "Burrow" to Known("Burrow", "com.wellsey.burrow", "File manager with network shares and a tool to free up space.", "docs/icon.png"),
+    "Burrow" to Known("Burrow", "com.wellsey.burrow", "File manager with network shares and a clean-up tool.", "docs/icon.png"),
     "gig-calendar" to Known("Earshot", "io.github.wellsey001.earshot", "Shows when the artists you listen to are playing nearby.", "icon-512.png"),
     "Folio-For-Android" to Known("Folio", "com.wellsey.folio", "Read, sign, fill in and rearrange PDFs.", "docs/icon.png"),
     "Glimpse" to Known("Glimpse", "com.wellsey.glimpse", "A fast, private photo gallery.", "docs/icon.png"),
@@ -82,7 +82,7 @@ object Catalogue {
             ?: listOf("app/build.gradle.kts", "app/build.gradle", "android/app/build.gradle.kts", "android/app/build.gradle")
                 .firstNotNullOfOrNull { f -> getOrNull(base + f)?.let(Shelf::packageFrom) }
         val icon = old?.iconUrl ?: getOrNull(base + "README.md")?.let { Shelf.iconFrom(it, base) }
-        return StoreApp(repo, repo.replace('-', ' ').replace('_', ' '), packageName, description, icon, releases)
+        return StoreApp(repo, repo.replace('-', ' ').replace('_', ' ').replaceFirstChar { it.uppercase() }, packageName, description, icon, releases)
     }
 
     private fun readRelease(o: JSONObject): Release? {

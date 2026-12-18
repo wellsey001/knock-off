@@ -153,13 +153,13 @@ private fun Home(
         if (updates.isNotEmpty() && listState.firstVisibleItemIndex <= 3) listState.scrollToItem(0)
     }
 
-    PullToRefreshBox(isRefreshing = checking, onRefresh = { Store.check(force = true) }, modifier = Modifier.fillMaxSize()) {
+    PullToRefreshBox(isRefreshing = checking, onRefresh = { Store.check(force = true) }, modifier = Modifier.fillMaxSize().padding(top = insets.calculateTopPadding())) {
         LazyColumn(
             Modifier.fillMaxSize(),
             state = listState,
             contentPadding = PaddingValues(
                 start = 20.dp, end = 20.dp,
-                top = insets.calculateTopPadding() + 12.dp, bottom = insets.calculateBottomPadding() + 24.dp,
+                top = 12.dp, bottom = insets.calculateBottomPadding() + 24.dp,
             ),
         ) {
             item(key = "title") {
@@ -363,8 +363,9 @@ private fun Details(app: StoreApp, allowed: (() -> Unit) -> Unit, onBack: () -> 
     }
 
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState())
-            .padding(WindowInsets.safeDrawing.asPaddingValues()).padding(horizontal = 20.dp),
+        Modifier.fillMaxSize().padding(top = WindowInsets.safeDrawing.asPaddingValues().calculateTopPadding())
+            .verticalScroll(rememberScrollState())
+            .padding(bottom = WindowInsets.safeDrawing.asPaddingValues().calculateBottomPadding()).padding(horizontal = 20.dp),
     ) {
         IconButton(onClick = onBack, modifier = Modifier.padding(vertical = 4.dp)) {
             Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
