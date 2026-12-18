@@ -36,7 +36,7 @@ for i in range(40):
     if any(x.lower() in("install","update") for x in t) and any("do you want" in x.lower() for x in t): shot(5); print("CONFIRM",t); tap("Install",last=True); break
     time.sleep(2)
 time.sleep(12); print("RUDDER",ver("com.wellsey.rudder")); shot(6); print(texts())
-sh("input keyevent 4"); time.sleep(1); sh("input swipe 500 600 500 2000 200"); time.sleep(6); shot(7); print("HOME2",texts())
+sh("input keyevent 4"); time.sleep(1); sh("input swipe 500 600 500 2000 200"); sh("input swipe 500 600 500 2000 200"); time.sleep(6); shot(7); print("HOME2",texts())
 tap("Update"); 
 for i in range(20):
     t=texts()
