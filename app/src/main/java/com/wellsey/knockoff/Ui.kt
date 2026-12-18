@@ -148,6 +148,11 @@ private fun Home(
     val available = groups[Status.NOT_INSTALLED].orEmpty()
     val insets = WindowInsets.safeDrawing.asPaddingValues()
 
+    // When updates turn up, the list would otherwise stay put and leave them hidden above the screen
+    LaunchedEffect(updates.size) {
+        if (updates.isNotEmpty() && listState.firstVisibleItemIndex <= 3) listState.scrollToItem(0)
+    }
+
     PullToRefreshBox(isRefreshing = checking, onRefresh = { Store.check(force = true) }, modifier = Modifier.fillMaxSize()) {
         LazyColumn(
             Modifier.fillMaxSize(),
@@ -163,6 +168,7 @@ private fun Home(
                         Text("Knock-Off", fontFamily = Marker, fontSize = 38.sp, lineHeight = 44.sp)
                         Text(
                             if (lastChecked == 0L) "Not checked yet"
+                            else if (System.currentTimeMillis() - lastChecked < DateUtils.MINUTE_IN_MILLIS) "Checked just now"
                             else "Checked " + DateUtils.getRelativeTimeSpanString(lastChecked, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS)
                                 .toString().replaceFirstChar { it.lowercase() },
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
