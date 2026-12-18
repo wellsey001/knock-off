@@ -1,0 +1,185 @@
+package com.wellsey.knockoff
+
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.URL
+import java.text.DateFormat
+import java.time.Instant
+import java.util.Date
+
+const val OWNER = "wellsey001"
+const val OWN_REPO = "knock-off"
+
+/** Details for apps we already know. Anything else is worked out from its repo. */
+private data class Known(val name: String, val packageName: String, val description: String, val icon: String?)
+
+private val known = mapOf(
+    OWN_REPO to Known("Knock-Off", "com.wellsey.knockoff", "This app: installs and updates all the others.", "docs/icon.png"),
+    "Adios" to Known("Ad-iós", "com.wellsey.adios", "An ad-free, privacy-focused YouTube app.", null),
+    "are-we-still-on" to Known("Are We Still On?", "com.wellsey.stillon", "Picks the plans out of your group chats and keeps track of them.", "docs/icon.png"),
+    "bants-android" to Known("Bants", "com.wellsey.bants", "Messaging and servers, run from your own box.", "docs/icon.png"),
+    "Burrow" to Known("Burrow", "com.wellsey.burrow", "File manager with network shares and a tool to free up space.", "docs/icon.png"),
+    "gig-calendar" to Known("Earshot", "io.github.wellsey001.earshot", "Shows when the artists you listen to are playing nearby.", "icon-512.png"),
+    "Folio-For-Android" to Known("Folio", "com.wellsey.folio", "Read, sign, fill in and rearrange PDFs.", "docs/icon.png"),
+    "Glimpse" to Known("Glimpse", "com.wellsey.glimpse", "A fast, private photo gallery.", "docs/icon.png"),
+    "Natter" to Known("Natter", "com.wellsey.natter", "Phone, contacts and texts.", null),
+    "PocketTool" to Known("PocketTool", "com.wellsey.pockettool", "Everyday tools for images, PDFs, video and more.", "docs/logo.png"),
+    "Rudder" to Known("Rudder", "com.wellsey.rudder", "Steer your self-hosted media stack.", null),
+    "Sundial" to Known("Sundial", "com.wellsey.sundial", "A clean calendar for the accounts already on your phone.", "docs/icon.png"),
+    "Tinto---Photo-Image-Editor" to Known("Tinto", "com.tinto.photoeditor", "Photo editor with filters, text, stickers and collages.", "docs/icon.png"),
+)
+
+/** What we last saw in one repo. [app] is null when it doesn't publish an Android app. */
+data class RepoEntry(val repo: String, val pushedAt: String, val fetchedAt: Long, val app: StoreApp?)
+
+/** A problem worth showing to the person as it is. */
+class ShopException(message: String) : IOException(message)
+
+/** Reads repos and releases from GitHub's public API. Blocking: call it off the main thread. */
+object Catalogue {
+    private const val API = "https://api.github.com"
+    private const val RAW = "https://raw.githubusercontent.com"
+
+    // GitHub builds take a few minutes, so a release can turn up well after the push it came from
+    private const val SETTLE_MS = 2 * 60 * 60 * 1000L
+
+    /**
+     * Returns an up-to-date list. GitHub allows 60 requests an hour, so repos that haven't changed
+     * are left alone, unless [force] is set and they hold an app.
+     */
+    fun refresh(old: List<RepoEntry>, force: Boolean): List<RepoEntry> {
+        val before = old.associateBy { it.repo }
+        val repos = JSONArray(get("$API/users/$OWNER/repos?per_page=100&sort=pushed"))
+        val now = System.currentTimeMillis()
+        return repos.objects().mapNotNull { r ->
+            val repo = r.getString("name")
+            val had = before[repo]
+            if (r.optBoolean("archived") || r.optBoolean("fork")) return@mapNotNull null
+            val pushed = r.optString("pushed_at")
+            val settled = had != null && had.pushedAt == pushed && had.fetchedAt > millis(pushed) + SETTLE_MS
+            if (had != null && settled && !(force && had.app != null)) return@mapNotNull had
+            val description = if (r.isNull("description")) "" else r.optString("description")
+            RepoEntry(repo, pushed, now, readApp(repo, description, had?.app))
+        }
+    }
+
+    private fun readApp(repo: String, description: String, old: StoreApp?): StoreApp? {
+        val releases = JSONArray(get("$API/repos/$OWNER/$repo/releases?per_page=30")).objects()
+            .filterNot { it.optBoolean("draft") || it.optBoolean("prerelease") }
+            .mapNotNull(::readRelease)
+            .sortedWith { a, b -> Shelf.compare(b.version, a.version) }
+            .distinctBy { it.version }
+            .take(10)
+        if (releases.isEmpty()) return null
+        known[repo]?.let { k ->
+            return StoreApp(repo, k.name, k.packageName, k.description, k.icon?.let { "$RAW/$OWNER/$repo/HEAD/$it" }, releases)
+        }
+        // A repo we've not met: find its package name and icon from its files
+        val base = "$RAW/$OWNER/$repo/HEAD/"
+        val packageName = old?.packageName
+            ?: listOf("app/build.gradle.kts", "app/build.gradle", "android/app/build.gradle.kts", "android/app/build.gradle")
+                .firstNotNullOfOrNull { f -> getOrNull(base + f)?.let(Shelf::packageFrom) }
+        val icon = old?.iconUrl ?: getOrNull(base + "README.md")?.let { Shelf.iconFrom(it, base) }
+        return StoreApp(repo, repo.replace('-', ' ').replace('_', ' '), packageName, description, icon, releases)
+    }
+
+    private fun readRelease(o: JSONObject): Release? {
+        val tag = o.optString("tag_name")
+        val version = Shelf.versionOf(tag) ?: return null
+        val apk = Shelf.pickApk(
+            (o.optJSONArray("assets") ?: JSONArray()).objects()
+                .filter { it.optString("state", "uploaded") == "uploaded" }
+                .map {
+                    Asset(
+                        it.getString("name"), it.getString("browser_download_url"), it.optLong("size"),
+                        if (it.isNull("digest")) "" else it.optString("digest"),
+                    )
+                },
+        ) ?: return null
+        val notes = if (o.isNull("body")) "" else Shelf.cleanNotes(o.optString("body"))
+        return Release(tag, version, o.optString("published_at"), notes, apk.url, apk.size, apk.digest)
+    }
+
+    /** What went into the repo between two releases, newest first. */
+    fun changes(repo: String, from: String, to: String): List<String> {
+        val o = JSONObject(get("$API/repos/$OWNER/$repo/compare/$from...$to"))
+        return Shelf.changes((o.optJSONArray("commits") ?: JSONArray()).objects().map { it.getJSONObject("commit").getString("message") })
+    }
+
+    private fun getOrNull(url: String): String? = try {
+        get(url)
+    } catch (e: IOException) {
+        null
+    }
+
+    private fun get(url: String): String {
+        val c = URL(url).openConnection() as HttpURLConnection
+        c.connectTimeout = 15_000
+        c.readTimeout = 20_000
+        c.useCaches = false
+        c.setRequestProperty("User-Agent", "Knock-Off")
+        if (url.startsWith(API)) c.setRequestProperty("Accept", "application/vnd.github+json")
+        try {
+            val code = c.responseCode
+            if (code in 200..299) return c.inputStream.bufferedReader().use { it.readText() }
+            if (code == 429 || (code == 403 && c.getHeaderField("X-RateLimit-Remaining") == "0")) {
+                val reset = c.getHeaderField("X-RateLimit-Reset")?.toLongOrNull()
+                val time = reset?.let { DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(it * 1000)) }
+                throw ShopException("GitHub's hourly limit is used up. Try again ${if (time != null) "after $time" else "in an hour"}.")
+            }
+            throw ShopException("GitHub answered with an error ($code). Try again in a bit.")
+        } finally {
+            c.disconnect()
+        }
+    }
+
+    // Saving the list, so the app opens straight away and works offline
+
+    fun save(entries: List<RepoEntry>): String = JSONArray().apply {
+        entries.forEach { e ->
+            val o = JSONObject().put("repo", e.repo).put("pushed", e.pushedAt).put("fetched", e.fetchedAt)
+            e.app?.let { a ->
+                val releases = JSONArray()
+                a.releases.forEach { r ->
+                    releases.put(
+                        JSONObject().put("tag", r.tag).put("version", r.version).put("published", r.published).put("notes", r.notes)
+                            .put("url", r.apkUrl).put("size", r.apkSize).put("digest", r.digest),
+                    )
+                }
+                o.put(
+                    "app",
+                    JSONObject().put("name", a.name).putOpt("package", a.packageName).put("description", a.description)
+                        .putOpt("icon", a.iconUrl).put("releases", releases),
+                )
+            }
+            put(o)
+        }
+    }.toString()
+
+    fun load(text: String): List<RepoEntry> = JSONArray(text).objects().map { o ->
+        val repo = o.getString("repo")
+        val app = o.optJSONObject("app")?.let { a ->
+            StoreApp(
+                repo, a.getString("name"), a.optString("package").ifEmpty { null }, a.optString("description"),
+                a.optString("icon").ifEmpty { null },
+                a.getJSONArray("releases").objects().map { r ->
+                    Release(
+                        r.getString("tag"), r.getString("version"), r.optString("published"), r.optString("notes"),
+                        r.getString("url"), r.optLong("size"), r.optString("digest"),
+                    )
+                },
+            )
+        }
+        RepoEntry(repo, o.optString("pushed"), o.optLong("fetched"), app)
+    }
+
+    fun millis(iso: String): Long = try {
+        Instant.parse(iso).toEpochMilli()
+    } catch (e: Exception) {
+        0L
+    }
+
+    private fun JSONArray.objects(): List<JSONObject> = (0 until length()).map { getJSONObject(it) }
+}

@@ -1,0 +1,35 @@
+package com.wellsey.knockoff
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.launch
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge()
+        super.onCreate(savedInstanceState)
+        setContent { KnockOffTheme { KnockOffUi() } }
+        lifecycleScope.launch {
+            // Android only lets us open its install screen while we're in front
+            repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                Store.confirm.collect { screen ->
+                    if (screen != null) {
+                        Store.confirm.value = null
+                        startActivity(screen)
+                    }
+                }
+            }
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        Store.rescan()
+        if (System.currentTimeMillis() - Store.lastChecked.value > 30 * 60 * 1000L) Store.check(force = false)
+    }
+}

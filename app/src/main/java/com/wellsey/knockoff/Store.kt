@@ -1,0 +1,181 @@
+package com.wellsey.knockoff
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.content.Intent
+import android.content.SharedPreferences
+import android.content.pm.PackageManager
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import java.io.IOException
+
+/** Where an install has got to. */
+sealed interface Step {
+    data object Queued : Step
+    data class Downloading(val progress: Float) : Step
+    data object Installing : Step
+    data class Confirm(val intent: Intent) : Step
+    data class Failed(val reason: String) : Step
+}
+
+enum class Status { UPDATE, CURRENT, NOT_INSTALLED }
+
+/** Everything the screens show, kept in one place for the life of the app. */
+@SuppressLint("StaticFieldLeak") // holds the application context only
+object Store {
+    private lateinit var ctx: Context
+    private lateinit var prefs: SharedPreferences
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val refreshing = Mutex()
+    private val installing = Mutex()
+    private val running = mutableMapOf<String, Job>()
+    private var entries: List<RepoEntry> = emptyList()
+
+    val apps = MutableStateFlow<List<StoreApp>>(emptyList())
+    /** Package name to installed version. */
+    val installed = MutableStateFlow<Map<String, String>>(emptyMap())
+    val steps = MutableStateFlow<Map<String, Step>>(emptyMap())
+    val checking = MutableStateFlow(false)
+    val problem = MutableStateFlow<String?>(null)
+    val lastChecked = MutableStateFlow(0L)
+    val notify = MutableStateFlow(true)
+    /** Android's "Update this app?" screen, waiting to be opened. */
+    val confirm = MutableStateFlow<Intent?>(null)
+
+    fun init(context: Context) {
+        ctx = context.applicationContext
+        prefs = ctx.getSharedPreferences("store", Context.MODE_PRIVATE)
+        notify.value = prefs.getBoolean("notify", true)
+        lastChecked.value = prefs.getLong("checked", 0)
+        entries = prefs.getString("entries", null)?.let { runCatching { Catalogue.load(it) }.getOrNull() }.orEmpty()
+        show()
+    }
+
+    private fun show() {
+        apps.value = entries.mapNotNull { it.app }.sortedBy { it.name.lowercase() }
+        rescan()
+    }
+
+    /** Looks at which apps are on the phone, and which version. */
+    fun rescan() {
+        installed.value = apps.value.mapNotNull { a ->
+            val pkg = a.packageName ?: return@mapNotNull null
+            try {
+                pkg to (ctx.packageManager.getPackageInfo(pkg, 0).versionName ?: "0")
+            } catch (e: PackageManager.NameNotFoundException) {
+                null
+            }
+        }.toMap()
+    }
+
+    fun status(app: StoreApp, installed: Map<String, String>): Status {
+        val have = app.packageName?.let { installed[it] } ?: return Status.NOT_INSTALLED
+        return if (Shelf.isNewer(app.latest.version, have)) Status.UPDATE else Status.CURRENT
+    }
+
+    fun updates(): List<StoreApp> = apps.value.filter { status(it, installed.value) == Status.UPDATE }
+
+    fun check(force: Boolean) {
+        scope.launch { refresh(force) }
+    }
+
+    /** True if GitHub could be reached. */
+    suspend fun refresh(force: Boolean): Boolean {
+        if (!refreshing.tryLock()) return true
+        checking.value = true
+        try {
+            val before = entries
+            entries = withContext(Dispatchers.IO) { Catalogue.refresh(before, force) }
+            lastChecked.value = System.currentTimeMillis()
+            prefs.edit().putString("entries", Catalogue.save(entries)).putLong("checked", lastChecked.value).apply()
+            problem.value = null
+            show()
+            return true
+        } catch (e: ShopException) {
+            problem.value = e.message
+        } catch (e: IOException) {
+            problem.value = "Couldn't reach GitHub. Check your connection, then pull down to try again."
+        } catch (e: org.json.JSONException) {
+            problem.value = "GitHub sent something unexpected. Try again in a bit."
+        } finally {
+            checking.value = false
+            refreshing.unlock()
+        }
+        return false
+    }
+
+    /** Runs each update in turn. Knock-Off goes last, because updating it closes the app. */
+    fun updateAll() = updates().sortedBy { it.repo == OWN_REPO }.forEach { install(it) }
+
+    fun install(app: StoreApp, release: Release = app.latest) {
+        if (running[app.repo]?.isActive == true) return
+        step(app, Step.Queued)
+        running[app.repo] = scope.launch {
+            try {
+                // One at a time, so Android's confirmation screens don't pile up
+                installing.withLock {
+                    step(app, Step.Downloading(0f))
+                    val file = Installer.download(ctx, app, release) { step(app, Step.Downloading(it)) }
+                    try {
+                        val pkg = Installer.check(ctx, app, file)
+                        step(app, Step.Installing)
+                        val error = Installer.install(ctx, pkg, file) { screen ->
+                            step(app, Step.Confirm(screen))
+                            confirm.value = screen
+                        }
+                        if (app.packageName == null) learnPackage(app.repo, pkg)
+                        if (error == null || error == "Cancelled.") clear(app) else step(app, Step.Failed(error))
+                    } finally {
+                        file.delete()
+                    }
+                }
+            } catch (e: CancellationException) {
+                clear(app)
+                throw e
+            } catch (e: ShopException) {
+                step(app, Step.Failed(e.message.orEmpty()))
+            } catch (e: IOException) {
+                step(app, Step.Failed("The download failed. Check your connection and free space, then try again."))
+            } catch (e: Exception) {
+                step(app, Step.Failed("Android couldn't install it. ${e.message.orEmpty()}".trim()))
+            }
+            rescan()
+        }
+    }
+
+    fun cancel(app: StoreApp) {
+        running[app.repo]?.cancel()
+    }
+
+    private fun learnPackage(repo: String, pkg: String) {
+        entries = entries.map { e -> if (e.repo == repo) e.copy(app = e.app?.copy(packageName = pkg)) else e }
+        prefs.edit().putString("entries", Catalogue.save(entries)).apply()
+        show()
+    }
+
+    private fun step(app: StoreApp, s: Step) = steps.update { it + (app.repo to s) }
+
+    fun clear(app: StoreApp) = steps.update { it - app.repo }
+
+    fun setNotify(on: Boolean) {
+        notify.value = on
+        prefs.edit().putBoolean("notify", on).apply()
+    }
+
+    /** Updates you haven't been told about yet. Each version is only announced once. */
+    fun unannounced(): List<StoreApp> {
+        val told = prefs.getStringSet("told", emptySet()).orEmpty()
+        val now = updates()
+        prefs.edit().putStringSet("told", now.map { "${it.repo} ${it.latest.version}" }.toSet()).apply()
+        return now.filter { "${it.repo} ${it.latest.version}" !in told }
+    }
+}
