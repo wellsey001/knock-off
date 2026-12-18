@@ -12,6 +12,6 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
       - uses: reactivecircus/android-emulator-runner@v2
-        with: { api-level: 34, arch: x86_64, target: google_apis, profile: pixel_6, script: python3 check.py }
+        with: { api-level: 34, arch: x86_64, target: google_apis, profile: pixel_6, script: timeout 420 python3 -u check.py, disable-animations: true }
       - if: always()
         run: for f in s*.jpg; do echo "IMG $f"; base64 -w 4000 $f | sed 's/^/B64 /'; done

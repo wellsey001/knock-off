@@ -7,6 +7,9 @@ def shot(name):
 def nodes():
     sh("uiautomator dump /sdcard/d.xml"); x=sh("cat /sdcard/d.xml")
     return [(unescape(a or ""),(int(l)+int(r))//2,(int(t)+int(b))//2) for a,l,t,r,b in re.findall(r'text="([^"]*)".*?bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"',x)]
+def calm():
+    for a,x,y in nodes():
+        if a=="Wait": sh(f"input tap {x} {y}"); time.sleep(2)
 def texts(): return [a for a,_,_ in nodes() if a]
 def tap(t,last=False,tries=10):
     for _ in range(tries):
@@ -16,9 +19,10 @@ def tap(t,last=False,tries=10):
     print("NOT FOUND",t,texts()); return False
 def ver(p): return re.findall(r"versionName=(\S+)",sh("dumpsys package "+p))[:1]
 P="com.wellsey.knockoff"
+sh("settings put global hide_error_dialogs 1"); time.sleep(20); calm()
 print(subprocess.run("adb install KnockOff.apk",shell=True,capture_output=True,text=True).stdout)
 sh(f"pm grant {P} android.permission.POST_NOTIFICATIONS")
-sh(f"am start -n {P}/.MainActivity"); time.sleep(25); shot(1); print("HOME",texts())
+sh(f"am start -n {P}/.MainActivity"); time.sleep(25); calm(); shot(1); print("HOME",texts())
 # without permission
 tap("Install"); time.sleep(3); shot(2); print("ASK",texts()); tap("Not now")
 sh(f"appops set {P} REQUEST_INSTALL_PACKAGES allow")
