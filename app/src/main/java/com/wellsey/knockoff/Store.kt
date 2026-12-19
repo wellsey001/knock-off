@@ -116,6 +116,31 @@ object Store {
         return false
     }
 
+    /** The release to compare with: the one you have, or the one before the newest. */
+    private fun before(app: StoreApp): Release? {
+        val have = app.packageName?.let { installed.value[it] }
+        return app.releases.firstOrNull { it.version == have && it != app.latest } ?: app.releases.getOrNull(1)
+    }
+
+    /** What's changed since your version. Kept on the phone, so each update only asks GitHub once. */
+    suspend fun changes(app: StoreApp): List<String> {
+        val from = before(app) ?: return emptyList()
+        val key = "${from.tag}..${app.latest.tag}"
+        val kept = prefs.getString("changes:${app.repo}", null)?.lines()
+        if (kept != null && kept.first() == key) return kept.drop(1)
+        val fresh = withContext(Dispatchers.IO) {
+            try {
+                Catalogue.changes(app.repo, from.tag, app.latest.tag)
+            } catch (e: IOException) {
+                null
+            } catch (e: org.json.JSONException) {
+                null
+            }
+        } ?: return emptyList()
+        prefs.edit().putString("changes:${app.repo}", (listOf(key) + fresh).joinToString("\n")).apply()
+        return fresh
+    }
+
     /** Runs each update in turn. Knock-Off goes last, because updating it closes the app. */
     fun updateAll() = updates().sortedBy { it.repo == OWN_REPO }.forEach { install(it) }
 

@@ -37,4 +37,4 @@ Before installing, Knock-Off checks that the download matches GitHub's checksum 
 
 Every push to `main` builds a signed APK and publishes it as a release. Add two secrets under **Settings → Secrets and variables → Actions**: `SIGNING_KEYSTORE_BASE64` and `SIGNING_PASSWORD`.
 
-The marker font is [Permanent Marker](https://fonts.google.com/specimen/Permanent+Marker) (Apache License 2.0).
+The font is [Bricolage Grotesque](https://fonts.google.com/specimen/Bricolage+Grotesque) ([SIL Open Font License](docs/font-licence.txt)).

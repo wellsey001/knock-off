@@ -1,5 +1,5 @@
 <resources>
-    <color name="launch_background">#FF100D28</color>
+    <color name="launch_background">#FF0E0C1F</color>
     <style name="Theme.KnockOff" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/launch_background</item>
     </style>

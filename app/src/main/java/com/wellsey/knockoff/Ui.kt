@@ -8,7 +8,6 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
-import android.provider.Settings as AndroidSettings
 import android.text.format.DateUtils
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -16,6 +15,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,20 +26,23 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -61,8 +64,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.SaveableStateHolder
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -72,26 +78,42 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import java.text.DateFormat
 import java.util.Date
+import android.provider.Settings as AndroidSettings
+
+private enum class Tab(val label: String, val icon: Int) {
+    UPDATES("Updates", R.drawable.ic_tab_updates),
+    MINE("My apps", R.drawable.ic_tab_mine),
+    MORE("Get more", R.drawable.ic_tab_more),
+}
+
+/** Runs an install, asking for Android's one-off permission first if it's needed. */
+private typealias Allowed = (() -> Unit) -> Unit
 
 @Composable
 fun KnockOffUi() {
     val apps by Store.apps.collectAsStateWithLifecycle()
     var openRepo by rememberSaveable { mutableStateOf<String?>(null) }
+    var tab by rememberSaveable { mutableStateOf(Tab.UPDATES) }
     var settings by rememberSaveable { mutableStateOf(false) }
     var needsAllowing by remember { mutableStateOf(false) }
     val ctx = LocalContext.current
-    val listState = rememberLazyListState()
+    val saved = rememberSaveableStateHolder()
 
     val askNotify = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
     LaunchedEffect(Unit) {
@@ -100,8 +122,7 @@ fun KnockOffUi() {
         ) askNotify.launch(Manifest.permission.POST_NOTIFICATIONS)
     }
 
-    // Anything that installs goes through here, so the one-off Android permission is asked for first
-    val allowed: (() -> Unit) -> Unit = { go -> if (ctx.packageManager.canRequestPackageInstalls()) go() else needsAllowing = true }
+    val allowed: Allowed = { go -> if (ctx.packageManager.canRequestPackageInstalls()) go() else needsAllowing = true }
 
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         val app = apps.firstOrNull { it.repo == openRepo }
@@ -109,7 +130,8 @@ fun KnockOffUi() {
             BackHandler { openRepo = null }
             Details(app, allowed) { openRepo = null }
         } else {
-            Home(apps, listState, allowed, onOpen = { openRepo = it.repo }, onSettings = { settings = true })
+            BackHandler(enabled = tab != Tab.UPDATES) { tab = Tab.UPDATES }
+            Main(apps, tab, { tab = it }, saved, allowed, onOpen = { openRepo = it.repo }, onSettings = { settings = true })
         }
     }
 
@@ -129,189 +151,304 @@ fun KnockOffUi() {
 }
 
 @Composable
-private fun Home(
-    apps: List<StoreApp>,
-    listState: androidx.compose.foundation.lazy.LazyListState,
-    allowed: (() -> Unit) -> Unit,
-    onOpen: (StoreApp) -> Unit,
-    onSettings: () -> Unit,
+private fun Main(
+    apps: List<StoreApp>, tab: Tab, onTab: (Tab) -> Unit, tabs: SaveableStateHolder, allowed: Allowed,
+    onOpen: (StoreApp) -> Unit, onSettings: () -> Unit,
 ) {
     val installed by Store.installed.collectAsStateWithLifecycle()
     val steps by Store.steps.collectAsStateWithLifecycle()
     val checking by Store.checking.collectAsStateWithLifecycle()
     val problem by Store.problem.collectAsStateWithLifecycle()
     val lastChecked by Store.lastChecked.collectAsStateWithLifecycle()
+    val insets = WindowInsets.safeDrawing.asPaddingValues()
 
     val groups = apps.groupBy { Store.status(it, installed) }
     val updates = groups[Status.UPDATE].orEmpty()
     val current = groups[Status.CURRENT].orEmpty()
     val available = groups[Status.NOT_INSTALLED].orEmpty()
-    val insets = WindowInsets.safeDrawing.asPaddingValues()
 
-    // When updates turn up, the list would otherwise stay put and leave them hidden above the screen
-    LaunchedEffect(updates.size) {
-        if (updates.isNotEmpty() && listState.firstVisibleItemIndex <= 3) listState.scrollToItem(0)
-    }
-
-    PullToRefreshBox(isRefreshing = checking, onRefresh = { Store.check(force = true) }, modifier = Modifier.fillMaxSize().padding(top = insets.calculateTopPadding())) {
-        LazyColumn(
-            Modifier.fillMaxSize(),
-            state = listState,
-            contentPadding = PaddingValues(
-                start = 20.dp, end = 20.dp,
-                top = 12.dp, bottom = insets.calculateBottomPadding() + 24.dp,
-            ),
+    Column(Modifier.fillMaxSize().padding(top = insets.calculateTopPadding())) {
+        Row(
+            Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 12.dp, bottom = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            item(key = "title") {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text("Knock-Off", fontFamily = Marker, fontSize = 38.sp, lineHeight = 44.sp)
-                        Text(
-                            if (lastChecked == 0L) "Not checked yet"
-                            else if (System.currentTimeMillis() - lastChecked < DateUtils.MINUTE_IN_MILLIS) "Checked just now"
-                            else "Checked " + DateUtils.getRelativeTimeSpanString(lastChecked, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS)
-                                .toString().replaceFirstChar { it.lowercase() },
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
+            Wordmark(Modifier.weight(1f))
+            IconButton(onClick = onSettings) { Icon(painterResource(R.drawable.ic_settings), contentDescription = "Settings") }
+        }
+        PullToRefreshBox(isRefreshing = checking, onRefresh = { Store.check(force = true) }, modifier = Modifier.weight(1f)) {
+            // Each tab keeps its own scroll position
+            tabs.SaveableStateProvider(tab) {
+                LazyColumn(
+                    Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 24.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    problem?.let { item(key = "problem") { Text(it, color = MaterialTheme.colorScheme.error) } }
+                    if (apps.isEmpty()) item(key = "empty") {
+                        Empty(if (checking) "Setting out the stall…" else "Nothing on the stall yet", "Pull down to check GitHub for your apps.")
+                    } else when (tab) {
+                        Tab.UPDATES -> updatesTab(updates, current, steps, installed, lastChecked, allowed, onOpen) { onTab(Tab.MINE) }
+                        Tab.MINE -> {
+                            if (updates.isEmpty() && current.isEmpty()) item(key = "none") {
+                                Empty("None of your apps are on here yet", "Find them under Get more.")
+                            }
+                            items(updates, key = { it.repo }) { AppRow(it, Status.UPDATE, installed[it.packageName], steps[it.repo], allowed, onOpen) }
+                            items(current, key = { it.repo }) { AppRow(it, Status.CURRENT, installed[it.packageName], steps[it.repo], allowed, onOpen) }
+                        }
+                        Tab.MORE -> {
+                            if (available.isEmpty()) item(key = "lot") { Empty("You've got the lot", "New apps turn up here once they're on GitHub.") }
+                            items(available, key = { it.repo }) { AppRow(it, Status.NOT_INSTALLED, null, steps[it.repo], allowed, onOpen) }
+                        }
                     }
-                    IconButton(onClick = onSettings) { Icon(Icons.Filled.Settings, contentDescription = "Settings") }
-                }
-                Spacer(Modifier.height(16.dp))
-            }
-            problem?.let { p ->
-                item(key = "problem") {
-                    Text(p, Modifier.padding(bottom = 16.dp), color = MaterialTheme.colorScheme.error)
                 }
             }
-            if (apps.isEmpty()) item(key = "empty") {
-                Text(
-                    if (checking) "Setting out the stall…" else "Nothing on the stall yet. Pull down to check GitHub for your apps.",
-                    Modifier.padding(vertical = 40.dp),
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+        }
+        TabBar(tab, updates.size, insets.calculateBottomPadding(), onTab)
+    }
+}
+
+/** "knock", with "off" on a wonky price tag. */
+@Composable
+private fun Wordmark(modifier: Modifier = Modifier) {
+    val style = MaterialTheme.typography.headlineLarge.copy(fontSize = 38.sp, lineHeight = 42.sp, letterSpacing = (-0.04).em)
+    Row(
+        modifier.clearAndSetSemantics { contentDescription = "Knock-Off"; heading() },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text("knock", style = style)
+        Spacer(Modifier.width(8.dp))
+        Text(
+            "off", color = Ink, style = style,
+            modifier = Modifier.rotate(-6f).clip(RoundedCornerShape(8.dp)).background(Fluoro).padding(start = 11.dp, end = 12.dp, bottom = 4.dp),
+        )
+    }
+}
+
+@Composable
+private fun TabBar(tab: Tab, updates: Int, bottom: Dp, onTab: (Tab) -> Unit) {
+    val on = if (isSystemInDarkTheme()) Fluoro else Ink
+    val off = MaterialTheme.colorScheme.onSurfaceVariant
+    Row(
+        Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainer)
+            .padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = bottom + 6.dp).selectableGroup(),
+    ) {
+        Tab.entries.forEach { t ->
+            val color = if (t == tab) on else off
+            Column(
+                Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).selectable(t == tab, role = Role.Tab) { onTab(t) }.padding(vertical = 8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Box {
+                    Icon(painterResource(t.icon), contentDescription = null, tint = color)
+                    if (t == Tab.UPDATES && updates > 0) Text(
+                        "$updates", color = Ink, fontSize = 12.sp, lineHeight = 18.sp, fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center,
+                        modifier = Modifier.align(Alignment.TopEnd).offset(x = 12.dp, y = (-6).dp).clip(CircleShape).background(Pink)
+                            .padding(horizontal = 6.dp),
+                    )
+                }
+                Text(t.label, Modifier.padding(top = 3.dp), color = color, style = MaterialTheme.typography.labelMedium)
+            }
+        }
+    }
+}
+
+private fun LazyListScope.updatesTab(
+    updates: List<StoreApp>, current: List<StoreApp>, steps: Map<String, Step>, installed: Map<String, String>,
+    lastChecked: Long, allowed: Allowed, onOpen: (StoreApp) -> Unit, onMine: () -> Unit,
+) {
+    if (updates.isEmpty()) item(key = "done") {
+        Empty(
+            if (current.isEmpty()) "Nothing to update" else "All up to date",
+            if (current.isEmpty()) "Install something from Get more." else "Nothing to do. Suspicious, isn't it?",
+        )
+    }
+    updates.firstOrNull()?.let { app ->
+        item(key = app.repo) { BigCard(app, installed[app.packageName], steps[app.repo], allowed, onOpen) }
+    }
+    items(updates.drop(1), key = { it.repo }) { SmallCard(it, installed[it.packageName], steps[it.repo], allowed, onOpen) }
+    if (updates.size > 1) item(key = "all") {
+        val waiting = updates.filter { steps[it.repo] == null || steps[it.repo] is Step.Failed }
+        Button(
+            onClick = { allowed { Store.updateAll() } }, enabled = waiting.isNotEmpty(),
+            modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = Fluoro, contentColor = Ink),
+        ) {
+            Text(
+                "Update ${if (updates.size == 2) "both" else "all ${updates.size}"}, ${Shelf.megabytes(updates.sumOf { it.latest.apkSize })}",
+                fontSize = 17.sp,
+            )
+        }
+    }
+    if (current.isNotEmpty()) item(key = "rest") {
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClickLabel = "Show my apps", onClick = onMine).padding(vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            current.take(4).forEachIndexed { i, a ->
+                Box(Modifier.offset(x = (-8 * i).dp).clip(RoundedCornerShape(11.dp)).background(MaterialTheme.colorScheme.background).padding(2.dp)) {
+                    AppIcon(a, installed[a.packageName], 34.dp)
+                }
+            }
+            Text(
+                when {
+                    updates.isEmpty() -> if (current.size == 1) "1 app" else "${current.size} apps"
+                    current.size == 1 -> "${current[0].name} is up to date"
+                    else -> "Your other ${current.size} apps are up to date"
+                },
+                color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium,
+            )
+        }
+    }
+    if (lastChecked > 0) item(key = "checked") {
+        val ago = if (System.currentTimeMillis() - lastChecked < DateUtils.MINUTE_IN_MILLIS) "just now"
+        else DateUtils.getRelativeTimeSpanString(lastChecked, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS).toString().replaceFirstChar { it.lowercase() }
+        Text("Checked $ago", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+    }
+}
+
+@Composable
+private fun Empty(title: String, text: String) {
+    Column(Modifier.fillMaxWidth().padding(vertical = 40.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.size(132.dp).clip(RoundedCornerShape(percent = 26)).background(Color(0xFF12B886))) {
+            Image(painterResource(R.drawable.ic_launcher_foreground), contentDescription = null, modifier = Modifier.fillMaxSize().scale(1.5f))
+        }
+        Text(title, Modifier.padding(top = 20.dp), style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
+        Text(
+            text, Modifier.padding(top = 4.dp), textAlign = TextAlign.Center,
+            color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge,
+        )
+    }
+}
+
+private fun versions(app: StoreApp, have: String?) = "${if (have == null || have == "0") "Unknown" else have} → ${app.latest.version}"
+
+/** The first update: big, in the app's own colour, with what's new. */
+@Composable
+private fun BigCard(app: StoreApp, have: String?, step: Step?, allowed: Allowed, onOpen: (StoreApp) -> Unit) {
+    val accent = accentOf(app)
+    val changes by produceState(emptyList<String>(), app.repo, app.latest.tag, have) { value = Store.changes(app) }
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(accent.back).clickable { onOpen(app) }.padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            AppIcon(app, have, 104.dp)
+            Spacer(Modifier.width(16.dp))
+            Column {
+                Text(app.name, color = accent.text, style = MaterialTheme.typography.headlineLarge, lineHeight = 34.sp, letterSpacing = (-0.03).em)
+                if (app.description.isNotEmpty()) Text(
+                    app.description, Modifier.padding(top = 6.dp), color = accent.text, style = MaterialTheme.typography.bodyLarge,
+                    maxLines = 3, overflow = TextOverflow.Ellipsis, lineHeight = 21.sp,
                 )
             }
-            if (updates.isNotEmpty()) {
-                item(key = "updates") { UpdateCard(updates, steps) { allowed { Store.updateAll() } } }
-                items(updates, key = { it.repo }) { AppRow(it, Status.UPDATE, installed[it.packageName], steps[it.repo], allowed, onOpen) }
-            }
-            if (current.isNotEmpty()) {
-                item(key = "current") { Heading("Up to date") }
-                items(current, key = { it.repo }) { AppRow(it, Status.CURRENT, installed[it.packageName], steps[it.repo], allowed, onOpen) }
-            }
-            if (available.isNotEmpty()) {
-                item(key = "available") { Heading("Not installed") }
-                items(available, key = { it.repo }) { AppRow(it, Status.NOT_INSTALLED, null, steps[it.repo], allowed, onOpen) }
-            }
         }
+        HorizontalDivider(thickness = 2.dp, color = accent.text)
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(versions(app, have), color = accent.text, style = MaterialTheme.typography.titleMedium)
+            app.latest.notes.lineSequence().firstOrNull { it.isNotBlank() }?.let { Text(it, color = accent.text, maxLines = 3, overflow = TextOverflow.Ellipsis) }
+            changes.take(3).forEach { Text("• $it", color = accent.text, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+            if (changes.size > 3) Text("and ${changes.size - 3} more", color = accent.text, style = MaterialTheme.typography.bodyMedium)
+        }
+        if (step != null) StepLine(step, accent)
+        MainButton(app, Status.UPDATE, step, allowed, Modifier.fillMaxWidth().heightIn(min = 54.dp), accent, withSize = true)
     }
 }
 
 @Composable
-private fun Heading(text: String) = Text(
-    text, Modifier.padding(top = 24.dp, bottom = 4.dp),
-    style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
-)
-
-@Composable
-private fun UpdateCard(updates: List<StoreApp>, steps: Map<String, Step>, onAll: () -> Unit) {
-    val busy = updates.all { steps[it.repo] != null && steps[it.repo] !is Step.Failed }
+private fun SmallCard(app: StoreApp, have: String?, step: Step?, allowed: Allowed, onOpen: (StoreApp) -> Unit) {
+    val accent = accentOf(app)
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Ink).padding(16.dp),
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(accent.back).clickable { onOpen(app) }.padding(16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(68.dp).rotate(-8f).clip(Sticker).background(Fluoro), contentAlignment = Alignment.Center) {
-            Text("${updates.size}", fontFamily = Marker, fontSize = 28.sp, color = Ink)
+        AppIcon(app, have, 60.dp)
+        Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
+            Text(app.name, color = accent.text, style = MaterialTheme.typography.titleLarge, fontSize = 20.sp)
+            if (step != null) StepLine(step, accent) else {
+                if (app.description.isNotEmpty()) Text(
+                    app.description, color = accent.text, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                )
+                Text(versions(app, have), color = accent.text, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
+            }
         }
-        Spacer(Modifier.width(14.dp))
-        Column(Modifier.weight(1f)) {
-            Text(
-                if (updates.size == 1) "Update ready" else "Updates ready",
-                color = Color.White, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
-            )
-            Text(
-                Shelf.megabytes(updates.sumOf { it.latest.apkSize }) + " to download",
-                color = Color(0xFFB4AFD0), style = MaterialTheme.typography.bodyMedium,
-            )
-        }
-        if (updates.size > 1) Button(
-            onClick = onAll, enabled = !busy,
-            colors = ButtonDefaults.buttonColors(
-                containerColor = Fluoro, contentColor = Ink,
-                disabledContainerColor = Color(0xFF38335E), disabledContentColor = Color(0xFFB4AFD0),
-            ),
-        ) { Text("Update all") }
+        MainButton(app, Status.UPDATE, step, allowed, accent = accent)
     }
 }
 
 @Composable
-private fun AppRow(
-    app: StoreApp, status: Status, have: String?, step: Step?,
-    allowed: (() -> Unit) -> Unit, onOpen: (StoreApp) -> Unit,
-) {
+private fun AppRow(app: StoreApp, status: Status, have: String?, step: Step?, allowed: Allowed, onOpen: (StoreApp) -> Unit) {
     Row(
-        Modifier.fillMaxWidth().clickable { onOpen(app) }.padding(vertical = 12.dp),
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(MaterialTheme.colorScheme.surfaceContainer)
+            .clickable { onOpen(app) }.padding(14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        AppIcon(app, have, 52.dp)
-        Spacer(Modifier.width(14.dp))
-        Column(Modifier.weight(1f)) {
-            Text(app.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        AppIcon(app, have, 60.dp)
+        Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
             val small = MaterialTheme.typography.bodyMedium
             val soft = MaterialTheme.colorScheme.onSurfaceVariant
+            Text(app.name, style = MaterialTheme.typography.titleMedium, fontSize = 18.sp)
             // What it is, for anything you might be about to install or update
             if (status != Status.CURRENT && app.description.isNotEmpty()) {
                 Text(app.description, maxLines = 2, overflow = TextOverflow.Ellipsis, style = small, color = soft)
             }
             when {
                 step != null -> StepLine(step)
-                status == Status.UPDATE -> Text(
-                    "${if (have == "0") "Unknown" else have} → ${app.latest.version}",
-                    style = small, fontWeight = FontWeight.Medium,
-                )
+                status == Status.UPDATE -> Text(versions(app, have), style = small, fontWeight = FontWeight.Bold)
                 status == Status.CURRENT -> Text(have.orEmpty(), style = small, color = soft)
                 app.description.isEmpty() -> Text(app.latest.version, style = small, color = soft)
             }
         }
-        Spacer(Modifier.width(12.dp))
         MainButton(app, status, step, allowed)
     }
 }
 
 @Composable
-private fun StepLine(step: Step) {
+private fun StepLine(step: Step, accent: Accent? = null) {
     val style = MaterialTheme.typography.bodyMedium
-    val soft = MaterialTheme.colorScheme.onSurfaceVariant
+    val soft = accent?.text ?: MaterialTheme.colorScheme.onSurfaceVariant
     when (step) {
         Step.Queued -> Text("Waiting its turn", style = style, color = soft)
         is Step.Downloading -> Column {
             Text("Downloading ${(step.progress * 100).toInt()}%", style = style, color = soft)
-            LinearProgressIndicator(progress = { step.progress }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp))
+            LinearProgressIndicator(
+                progress = { step.progress }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+                color = accent?.text ?: MaterialTheme.colorScheme.primary,
+                trackColor = accent?.text?.copy(alpha = 0.25f) ?: MaterialTheme.colorScheme.surfaceVariant,
+            )
         }
         Step.Installing -> Text("Installing…", style = style, color = soft)
         is Step.Confirm -> Text("Android wants you to confirm", style = style, color = soft)
-        is Step.Failed -> Text(step.reason, style = style, color = MaterialTheme.colorScheme.error)
+        is Step.Failed -> Text(step.reason, style = style, color = accent?.text ?: MaterialTheme.colorScheme.error)
     }
 }
 
-/** The one button that matters for this app right now. */
+/** The one button that matters for this app right now. [accent] is the card it sits on, if any. */
 @Composable
-private fun MainButton(app: StoreApp, status: Status, step: Step?, allowed: (() -> Unit) -> Unit, modifier: Modifier = Modifier) {
+private fun MainButton(
+    app: StoreApp, status: Status, step: Step?, allowed: Allowed,
+    modifier: Modifier = Modifier, accent: Accent? = null, withSize: Boolean = false,
+) {
     val ctx = LocalContext.current
+    val onCard = accent?.let { ButtonDefaults.buttonColors(containerColor = it.text, contentColor = if (it.text.red > 0.5f) Ink else Color.White) }
+    val outline = accent?.let { ButtonDefaults.outlinedButtonColors(contentColor = it.text, disabledContentColor = it.text) }
+        ?: ButtonDefaults.outlinedButtonColors()
+    val size = if (withSize) ", ${Shelf.megabytes(app.latest.apkSize)}" else ""
     when {
         step is Step.Queued || step is Step.Downloading ->
-            OutlinedButton(onClick = { Store.cancel(app) }, modifier = modifier) { Text("Cancel") }
-        step is Step.Installing -> OutlinedButton(onClick = {}, enabled = false, modifier = modifier) { Text("Installing") }
-        step is Step.Confirm -> Button(onClick = { Store.confirm.value = step.intent }, modifier = modifier) { Text("Confirm") }
+            OutlinedButton(onClick = { Store.cancel(app) }, modifier = modifier, colors = outline) { Text("Cancel") }
+        step is Step.Installing -> OutlinedButton(onClick = {}, enabled = false, modifier = modifier, colors = outline) { Text("Installing") }
+        step is Step.Confirm ->
+            Button(onClick = { Store.confirm.value = step.intent }, modifier = modifier, colors = onCard ?: ButtonDefaults.buttonColors()) { Text("Confirm") }
         status == Status.UPDATE -> Button(
             onClick = { allowed { Store.install(app) } }, modifier = modifier,
-            colors = ButtonDefaults.buttonColors(containerColor = Fluoro, contentColor = Ink),
-        ) { Text(if (step is Step.Failed) "Retry" else "Update") }
-        status == Status.NOT_INSTALLED -> Button(onClick = { allowed { Store.install(app) } }, modifier = modifier) {
-            Text(if (step is Step.Failed) "Retry" else "Install")
-        }
+            colors = onCard ?: ButtonDefaults.buttonColors(containerColor = Fluoro, contentColor = Ink),
+        ) { Text(if (step is Step.Failed) "Retry" else "Update$size") }
+        status == Status.NOT_INSTALLED -> Button(
+            onClick = { allowed { Store.install(app) } }, modifier = modifier,
+            colors = onCard ?: ButtonDefaults.buttonColors(),
+        ) { Text(if (step is Step.Failed) "Retry" else "Install$size") }
         app.repo == OWN_REPO -> Unit
+        accent != null -> Button(onClick = { launch(ctx, app) }, modifier = modifier, colors = onCard ?: ButtonDefaults.buttonColors()) { Text("Open") }
         else -> FilledTonalButton(onClick = { launch(ctx, app) }, modifier = modifier) { Text("Open") }
     }
 }
@@ -342,15 +479,22 @@ private fun AppIcon(app: StoreApp, have: String?, size: Dp) {
             // Launcher icons keep a margin around the picture; zoom past it
             Image(painterResource(built.first), contentDescription = null, modifier = Modifier.fillMaxSize().scale(1.5f))
         }
-        else -> Box(Modifier.size(size).clip(shape).background(Ink), contentAlignment = Alignment.Center) {
-            Text(app.name.take(1), fontFamily = Marker, color = Fluoro, fontSize = (size.value * 0.5f).sp)
-            if (app.iconUrl != null) AsyncImage(app.iconUrl, contentDescription = null, modifier = Modifier.fillMaxSize())
+        else -> {
+            val accent = accentOf(app)
+            Box(Modifier.size(size).clip(shape).background(accent.back), contentAlignment = Alignment.Center) {
+                Text(app.name.take(1), color = accent.text, style = MaterialTheme.typography.headlineLarge, fontSize = (size.value * 0.5f).sp)
+                if (app.iconUrl != null) AsyncImage(app.iconUrl, contentDescription = null, modifier = Modifier.fillMaxSize())
+            }
         }
     }
 }
 
 @Composable
-private fun Details(app: StoreApp, allowed: (() -> Unit) -> Unit, onBack: () -> Unit) {
+private fun Heading(text: String) =
+    Text(text, Modifier.padding(top = 24.dp, bottom = 4.dp).semantics { heading() }, style = MaterialTheme.typography.titleLarge)
+
+@Composable
+private fun Details(app: StoreApp, allowed: Allowed, onBack: () -> Unit) {
     val installed by Store.installed.collectAsStateWithLifecycle()
     val steps by Store.steps.collectAsStateWithLifecycle()
     val have = app.packageName?.let { installed[it] }
@@ -358,59 +502,56 @@ private fun Details(app: StoreApp, allowed: (() -> Unit) -> Unit, onBack: () -> 
     val step = steps[app.repo]
     val ctx = LocalContext.current
     val soft = MaterialTheme.colorScheme.onSurfaceVariant
-
-    // Everything since your version, or since the release before if you're up to date
-    val from = app.releases.firstOrNull { it.version == have && it != app.latest } ?: app.releases.getOrNull(1)
-    var changes by remember(app.latest.tag, from?.tag) { mutableStateOf<List<String>?>(null) }
-    LaunchedEffect(app.latest.tag, from?.tag) {
-        if (from != null) changes = withContext(Dispatchers.IO) {
-            runCatching { Catalogue.changes(app.repo, from.tag, app.latest.tag) }.getOrDefault(emptyList())
-        }
-    }
+    val accent = accentOf(app)
+    val changes by produceState(emptyList<String>(), app.repo, app.latest.tag, have) { value = Store.changes(app) }
+    val insets = WindowInsets.safeDrawing.asPaddingValues()
 
     Column(
-        Modifier.fillMaxSize().padding(top = WindowInsets.safeDrawing.asPaddingValues().calculateTopPadding())
-            .verticalScroll(rememberScrollState())
-            .padding(bottom = WindowInsets.safeDrawing.asPaddingValues().calculateBottomPadding()).padding(horizontal = 20.dp),
+        Modifier.fillMaxSize().padding(top = insets.calculateTopPadding()).verticalScroll(rememberScrollState())
+            .padding(bottom = insets.calculateBottomPadding()).padding(horizontal = 20.dp),
     ) {
-        IconButton(onClick = onBack, modifier = Modifier.padding(vertical = 4.dp)) {
+        IconButton(onClick = onBack, modifier = Modifier.padding(vertical = 4.dp).offset(x = (-12).dp)) {
             Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
         }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            AppIcon(app, have, 84.dp)
-            Spacer(Modifier.width(18.dp))
-            Column {
-                Text(app.name, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                Text(
-                    when (status) {
-                        Status.UPDATE -> "${if (have == "0") "Unknown" else have} → ${app.latest.version}"
-                        Status.CURRENT -> "$have, up to date"
-                        Status.NOT_INSTALLED -> "${app.latest.version}, ${Shelf.megabytes(app.latest.apkSize)}"
-                    },
-                    color = soft,
-                )
+        Column(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(accent.back).padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                AppIcon(app, have, 92.dp)
+                Spacer(Modifier.width(16.dp))
+                Column {
+                    Text(app.name, color = accent.text, style = MaterialTheme.typography.headlineLarge, lineHeight = 34.sp, letterSpacing = (-0.03).em)
+                    Text(
+                        when (status) {
+                            Status.UPDATE -> versions(app, have)
+                            Status.CURRENT -> "$have, up to date"
+                            Status.NOT_INSTALLED -> app.latest.version
+                        },
+                        Modifier.padding(top = 4.dp), color = accent.text, style = MaterialTheme.typography.bodyLarge,
+                    )
+                }
             }
+            if (app.description.isNotEmpty()) Text(app.description, color = accent.text, style = MaterialTheme.typography.bodyLarge)
+            if (step != null) StepLine(step, accent)
+            MainButton(app, status, step, allowed, Modifier.fillMaxWidth().heightIn(min = 54.dp), accent, withSize = true)
+            if (status == Status.UPDATE && step == null && app.repo != OWN_REPO) OutlinedButton(
+                onClick = { launch(ctx, app) }, modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = accent.text),
+            ) { Text("Open") }
         }
-        Spacer(Modifier.height(20.dp))
-        MainButton(app, status, step, allowed, Modifier.fillMaxWidth())
-        if (step != null) Box(Modifier.padding(top = 10.dp)) { StepLine(step) }
-        if (status == Status.UPDATE && step == null && app.repo != OWN_REPO) {
-            FilledTonalButton(onClick = { launch(ctx, app) }, modifier = Modifier.fillMaxWidth()) { Text("Open") }
-        }
-        if (app.description.isNotEmpty()) Text(app.description, Modifier.padding(top = 20.dp), style = MaterialTheme.typography.bodyLarge)
 
-        val list = changes
         val notes = app.latest.notes
-        if (notes.isNotEmpty() || !list.isNullOrEmpty()) {
+        if (notes.isNotEmpty() || changes.isNotEmpty()) {
             Heading("What's changed")
             if (notes.isNotEmpty()) Text(notes, Modifier.padding(vertical = 4.dp))
-            list.orEmpty().take(15).forEach { line ->
+            changes.take(15).forEach { line ->
                 Row(Modifier.padding(vertical = 4.dp)) {
                     Text("•", Modifier.width(16.dp), color = soft)
                     Text(line)
                 }
             }
-            if (list != null && list.size > 15) Text("and ${list.size - 15} more", Modifier.padding(start = 16.dp, top = 4.dp), color = soft)
+            if (changes.size > 15) Text("and ${changes.size - 15} more", Modifier.padding(start = 16.dp, top = 4.dp), color = soft)
         }
 
         Heading("Versions")
@@ -418,7 +559,7 @@ private fun Details(app: StoreApp, allowed: (() -> Unit) -> Unit, onBack: () -> 
             if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text(r.version)
+                    Text(r.version, style = MaterialTheme.typography.titleMedium)
                     val date = Catalogue.millis(r.published)
                     Text(
                         listOfNotNull(
@@ -461,7 +602,7 @@ private fun SettingsSheet(onClose: () -> Unit) {
     val notify by Store.notify.collectAsStateWithLifecycle()
     ModalBottomSheet(onDismissRequest = onClose) {
         Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 28.dp)) {
-            Text("Settings", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Text("Settings", style = MaterialTheme.typography.titleLarge)
             Row(Modifier.fillMaxWidth().padding(vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("Tell me about new versions", style = MaterialTheme.typography.titleMedium)
