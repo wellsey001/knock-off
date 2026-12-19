@@ -59,6 +59,17 @@ class ShelfTest {
         assertNull(Shelf.iconFrom("![shot](docs/home.png)", base))
     }
 
+    @Test fun readsNamesAndTaglines() {
+        val html = "<p align=\"center\">\n  <img src=\"docs/icon.png\">\n</p>\n\n<h1 align=\"center\">Dead Letter</h1>\n\n<p align=\"center\">Finds &amp; bins newsletters.</p>\n\n## What it does"
+        assertEquals("Dead Letter", Shelf.titleFrom(html))
+        assertEquals("Finds & bins newsletters.", Shelf.taglineFrom(html))
+        val md = "# Sundial\n\n<img src=\"docs/icon.png\" />\n\nA clean calendar app\nfor [Android](https://x.test).\n\n- Month view"
+        assertEquals("Sundial", Shelf.titleFrom(md))
+        assertEquals("A clean calendar app for Android.", Shelf.taglineFrom(md))
+        assertNull(Shelf.titleFrom(""))
+        assertNull(Shelf.taglineFrom("no heading here at all"))
+    }
+
     @Test fun formatsSizes() {
         assertEquals("4.2 MB", Shelf.megabytes(4_210_000))
         assertEquals("48 MB", Shelf.megabytes(48_200_000))

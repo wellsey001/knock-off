@@ -21,6 +21,7 @@ private val known = mapOf(
     "are-we-still-on" to Known("Are We Still On?", "com.wellsey.stillon", "Picks the plans out of your group chats.", "docs/icon.png"),
     "bants-android" to Known("Bants", "com.wellsey.bants", "Messaging and servers, run from your own box.", "docs/icon.png"),
     "Burrow" to Known("Burrow", "com.wellsey.burrow", "File manager with network shares and a clean-up tool.", "docs/icon.png"),
+    "dead-letter" to Known("Dead Letter", "com.wellsey.deadletter", "Unsubscribes you from Gmail newsletters and bins the lot.", "docs/icon.png"),
     "gig-calendar" to Known("Earshot", "io.github.wellsey001.earshot", "Shows when the artists you listen to are playing nearby.", "icon-512.png"),
     "Folio-For-Android" to Known("Folio", "com.wellsey.folio", "Read, sign, fill in and rearrange PDFs.", "docs/icon.png"),
     "Glimpse" to Known("Glimpse", "com.wellsey.glimpse", "A fast, private photo gallery.", "docs/icon.png"),
@@ -81,8 +82,15 @@ object Catalogue {
         val packageName = old?.packageName
             ?: listOf("app/build.gradle.kts", "app/build.gradle", "android/app/build.gradle.kts", "android/app/build.gradle")
                 .firstNotNullOfOrNull { f -> getOrNull(base + f)?.let(Shelf::packageFrom) }
-        val icon = old?.iconUrl ?: getOrNull(base + "README.md")?.let { Shelf.iconFrom(it, base) }
-        return StoreApp(repo, repo.replace('-', ' ').replace('_', ' ').replaceFirstChar { it.uppercase() }, packageName, description, icon, releases)
+        val readme = getOrNull(base + "README.md").orEmpty()
+        return StoreApp(
+            repo,
+            Shelf.titleFrom(readme) ?: old?.name ?: repo.replace('-', ' ').replace('_', ' ').replaceFirstChar { it.uppercase() },
+            packageName,
+            description.ifEmpty { Shelf.taglineFrom(readme) ?: old?.description.orEmpty() },
+            Shelf.iconFrom(readme, base) ?: old?.iconUrl,
+            releases,
+        )
     }
 
     private fun readRelease(o: JSONObject): Release? {
@@ -161,9 +169,11 @@ object Catalogue {
     fun load(text: String): List<RepoEntry> = JSONArray(text).objects().map { o ->
         val repo = o.getString("repo")
         val app = o.optJSONObject("app")?.let { a ->
+            val k = known[repo]
             StoreApp(
-                repo, a.getString("name"), a.optString("package").ifEmpty { null }, a.optString("description"),
-                a.optString("icon").ifEmpty { null },
+                repo, k?.name ?: a.getString("name"), k?.packageName ?: a.optString("package").ifEmpty { null },
+                k?.description ?: a.optString("description"),
+                k?.icon?.let { "$RAW/$OWNER/$repo/HEAD/$it" } ?: a.optString("icon").ifEmpty { null },
                 a.getJSONArray("releases").objects().map { r ->
                     Release(
                         r.getString("tag"), r.getString("version"), r.optString("published"), r.optString("notes"),

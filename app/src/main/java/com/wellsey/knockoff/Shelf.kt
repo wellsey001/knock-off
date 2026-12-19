@@ -98,6 +98,26 @@ object Shelf {
         }
         ?.let { rawBase + it.removePrefix("./").removePrefix("/") }
 
+    private val heading = Regex("""<h1[^>]*>(.*?)</h1>|^# +([^\n]+)$""", setOf(RegexOption.MULTILINE, RegexOption.DOT_MATCHES_ALL))
+    private val tag = Regex("<[^>]+>")
+
+    private fun plain(html: String) = html.replace(tag, "").replace("&amp;", "&").replace("**", "").replace(Regex("""\s+"""), " ").trim()
+
+    /** The app's name, from the heading at the top of its README. */
+    fun titleFrom(readme: String): String? = heading.find(readme)
+        ?.let { plain(it.groupValues[1].ifEmpty { it.groupValues[2] }) }
+        ?.takeIf { it.isNotEmpty() && it.length <= 40 }
+
+    /** The first line of real text under that heading. */
+    fun taglineFrom(readme: String): String? {
+        val top = heading.find(readme) ?: return null
+        val after = readme.substring(top.range.last + 1)
+        return after.split(Regex("""\n\s*\n"""))
+            .filterNot { p -> listOf("#", "-", "|", "```", "!", ">").any { p.trim().startsWith(it) } }
+            .map { plain(it.replace(Regex("""!?\[([^\]]*)]\([^)]*\)"""), "$1")) }
+            .firstOrNull { it.length > 10 }
+    }
+
     fun megabytes(bytes: Long): String {
         val tenths = Math.round(bytes / 100_000.0)
         return if (tenths >= 100) "${Math.round(tenths / 10.0)} MB" else "${tenths / 10}.${tenths % 10} MB"
