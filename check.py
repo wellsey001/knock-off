@@ -21,7 +21,7 @@ def ver(p): return re.findall(r"versionName=(\S+)",sh("dumpsys package "+p))[:1]
 P="com.wellsey.knockoff"
 import os
 from PIL import Image
-APPS=[("PocketTool","pockettool"),("knock-off","knockoff"),("Adios","adios"),("are-we-still-on","stillon"),("Burrow","burrow"),("dead-letter","deadletter"),("Folio-For-Android","folio"),("Glimpse","glimpse"),("Natter","natter"),("Rudder","rudder"),("bants-android","bants"),("Sundial","sundial")]
+APPS=[("knock-off","knockoff"),("Adios","adios"),("are-we-still-on","stillon"),("Burrow","burrow"),("dead-letter","deadletter"),("Folio-For-Android","folio"),("Glimpse","glimpse"),("Natter","natter"),("Rudder","rudder"),("bants-android","bants"),("Sundial","sundial")]
 sh("settings put global hide_error_dialogs 1"); print("RUDDER scale",sh("settings get global animator_duration_scale")); time.sleep(25); calm()
 def strip(video,out,fps=3,n=14,skip=0):
     subprocess.run(f"rm -f fr*.jpg; ffmpeg -loglevel error -i {video} -vf fps={fps},scale=130:-1 fr%02d.jpg",shell=True)
