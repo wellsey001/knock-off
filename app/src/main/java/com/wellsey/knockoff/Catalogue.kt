@@ -28,6 +28,7 @@ private val known = mapOf(
     "Natter" to Known("Natter", "com.wellsey.natter", "Phone, contacts and texts.", null, "Social"),
     "PocketTool" to Known("PocketTool", "com.wellsey.pockettool", "Everyday tools for images, PDFs, video and more.", "docs/logo.png", "Tools"),
     "Rudder" to Known("Rudder", "com.wellsey.rudder", "Steer your self-hosted media stack.", null, "Media server"),
+    "snippy" to Known("Snippy", "com.wellsey001.snippy", "Playful video editor with no watermark or account.", "mobile/res/icon-512.png", "Video"),
     "Sundial" to Known("Sundial", "com.wellsey.sundial", "A clean calendar for the accounts already on your phone.", "docs/icon.png", "Calendar"),
     "Tinto---Photo-Image-Editor" to Known("Tinto", "com.tinto.photoeditor", "Photo editor with filters, text, stickers and collages.", "docs/icon.png", "Photos"),
 )

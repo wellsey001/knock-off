@@ -70,7 +70,7 @@ private val accents = mapOf(
     OWN_REPO to Color(0xFF2CCB9A), "Adios" to Color(0xFFFF7C6B), "are-we-still-on" to Color(0xFFFFC95C),
     "bants-android" to Color(0xFFFFD23F), "Burrow" to Color(0xFFF2BC62), "dead-letter" to Color(0xFFFF8F7D),
     "gig-calendar" to Color(0xFFFFC93C), "Folio-For-Android" to Color(0xFFF08A6E), "Glimpse" to Color(0xFFB79BFF),
-    "Natter" to Color(0xFF34D399), "PocketTool" to Color(0xFF8FA6FF), "Rudder" to Color(0xFFFF8A4C), "Sundial" to Color(0xFFFFA35C),
+    "Natter" to Color(0xFF34D399), "PocketTool" to Color(0xFF8FA6FF), "Rudder" to Color(0xFFFF8A4C), "snippy" to Color(0xFFC792FC), "Sundial" to Color(0xFFFFA35C),
 )
 private val spares = listOf(Color(0xFF7FD8FF), Color(0xFFFF9AC6), Color(0xFFB6E56B), Color(0xFFC9B4FF), Color(0xFFFFC27A))
 
