@@ -23,26 +23,15 @@ sh("settings put global hide_error_dialogs 1"); time.sleep(20); calm()
 print(subprocess.run("adb install KnockOff.apk",shell=True,capture_output=True,text=True).stdout)
 sh(f"pm grant {P} android.permission.POST_NOTIFICATIONS")
 sh(f"am start -n {P}/.MainActivity"); time.sleep(25); calm(); shot(1); print("HOME",texts())
-# without permission
-tap("Install"); time.sleep(3); shot(2); print("ASK",texts()); tap("Not now")
+
 sh(f"appops set {P} REQUEST_INSTALL_PACKAGES allow")
-# older Sundial from its page, then a silent update
-sh("input swipe 500 1800 500 500 400"); time.sleep(1); shot(3)
-tap("Rudder") ; time.sleep(5); shot(4); print("DETAIL",texts())
-sh("input swipe 500 1900 500 900 400"); time.sleep(1)
-tap("Install",last=True); 
-for i in range(40):
+print("RUDDER before",ver(P)); tap("Update")
+for i in range(25):
     t=texts()
-    if any(x.lower() in("install","update") for x in t) and any("do you want" in x.lower() for x in t): shot(5); print("CONFIRM",t); tap("Install",last=True); break
+    if any("do you want" in x.lower() for x in t): print("CONFIRM",t); shot(2); tap("Update",last=True); break
+    if ver(P)==["0.1.5"]: break
     time.sleep(2)
-time.sleep(12); print("RUDDER",ver("com.wellsey.rudder")); shot(6); print(texts())
-sh("input keyevent 4"); time.sleep(1); sh("input swipe 500 600 500 2000 200"); sh("input swipe 500 600 500 2000 200"); time.sleep(6); shot(7); print("HOME2",texts())
-tap("Update"); 
-for i in range(20):
-    t=texts()
-    if any("do you want" in x.lower() for x in t): print("ASKED AGAIN",t); tap("Update",last=True); break
-    if i in (1,): shot(8)
-    time.sleep(2)
-time.sleep(6); print("RUDDER",ver("com.wellsey.rudder")); shot(9); print(texts())
-sh("cmd uimode night yes"); time.sleep(3); shot(10)
+time.sleep(12); print("RUDDER after",ver(P))
+sh(f"am start -n {P}/.MainActivity"); time.sleep(10); shot(3); print("HOME2",texts()[:8])
+sh(f"am start -a android.settings.APPLICATION_DETAILS_SETTINGS -d package:{P}"); time.sleep(5); shot(4)
 print("CRASH",sh("logcat -d -b crash")[-3000:])
