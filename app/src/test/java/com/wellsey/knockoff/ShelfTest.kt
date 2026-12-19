@@ -24,6 +24,17 @@ class ShelfTest {
         assertTrue(Shelf.isNewer("1.0.0", "0.9.99"))
     }
 
+    @Test fun copesWithMissingVersionNames() {
+        val releases = listOf("1.0.9", "1.0.8")
+        assertEquals("0.1.67", Shelf.installedVersion("0.1.67", 67, null, releases))
+        for (blank in listOf(null, "", "undefined")) {
+            assertEquals("1.0.9", Shelf.installedVersion(blank, 9, null, releases))
+            assertEquals("1.0.8", Shelf.installedVersion(blank, 8, null, releases))
+        }
+        assertEquals("2.5.1", Shelf.installedVersion(null, 251, "251|2.5.1", listOf("2.5.2")))
+        assertEquals("0", Shelf.installedVersion(null, 252, "251|2.5.1", listOf("2.6.0")))
+    }
+
     @Test fun picksTheRightFile() {
         assertEquals("Tinto-1.2.0.apk", Shelf.pickApk(listOf(asset("Tinto-Setup-1.2.0.exe"), asset("Tinto-1.2.0-test.apk"), asset("Tinto-1.2.0.apk")))?.name)
         assertEquals("a-arm64-v8a.apk", Shelf.pickApk(listOf(asset("a-x86_64.apk"), asset("a-universal.apk"), asset("a-arm64-v8a.apk")))?.name)

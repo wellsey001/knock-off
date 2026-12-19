@@ -260,7 +260,7 @@ private fun AppRow(
             Text(app.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (step != null) StepLine(step) else Text(
                 when (status) {
-                    Status.UPDATE -> "$have → ${app.latest.version}"
+                    Status.UPDATE -> "${if (have == "0") "Unknown" else have} → ${app.latest.version}"
                     Status.CURRENT -> have.orEmpty()
                     Status.NOT_INSTALLED -> app.description.ifEmpty { app.latest.version }
                 },
@@ -377,7 +377,7 @@ private fun Details(app: StoreApp, allowed: (() -> Unit) -> Unit, onBack: () -> 
                 Text(app.name, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                 Text(
                     when (status) {
-                        Status.UPDATE -> "$have → ${app.latest.version}"
+                        Status.UPDATE -> "${if (have == "0") "Unknown" else have} → ${app.latest.version}"
                         Status.CURRENT -> "$have, up to date"
                         Status.NOT_INSTALLED -> "${app.latest.version}, ${Shelf.megabytes(app.latest.apkSize)}"
                     },

@@ -70,7 +70,10 @@ object Store {
         installed.value = apps.value.mapNotNull { a ->
             val pkg = a.packageName ?: return@mapNotNull null
             try {
-                pkg to (ctx.packageManager.getPackageInfo(pkg, 0).versionName ?: "0")
+                val info = ctx.packageManager.getPackageInfo(pkg, 0)
+                pkg to Shelf.installedVersion(
+                    info.versionName, info.longVersionCode, prefs.getString("version:$pkg", null), a.releases.map { it.version },
+                )
             } catch (e: PackageManager.NameNotFoundException) {
                 null
             }
@@ -132,6 +135,7 @@ object Store {
                             step(app, Step.Confirm(screen))
                             confirm.value = screen
                         }
+                        if (error == null) remember(pkg, release.version)
                         if (app.packageName == null) learnPackage(app.repo, pkg)
                         if (error == null || error == "Cancelled.") clear(app) else step(app, Step.Failed(error))
                     } finally {
@@ -154,6 +158,12 @@ object Store {
 
     fun cancel(app: StoreApp) {
         running[app.repo]?.cancel()
+    }
+
+    /** Notes which release a build number belongs to, for apps that don't say. */
+    private fun remember(pkg: String, version: String) {
+        val code = runCatching { ctx.packageManager.getPackageInfo(pkg, 0).longVersionCode }.getOrNull() ?: return
+        prefs.edit().putString("version:$pkg", "$code|$version").apply()
     }
 
     private fun learnPackage(repo: String, pkg: String) {

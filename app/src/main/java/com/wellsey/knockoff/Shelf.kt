@@ -48,6 +48,17 @@ object Shelf {
     private fun parts(v: String): List<Long> =
         (number.find(v)?.value ?: v).split('.').map { p -> p.takeWhile { it.isDigit() }.toLongOrNull() ?: 0L }
 
+    /**
+     * The version on the phone. Some builds leave the name blank (Earshot does), so fall back to what
+     * Knock-Off remembers installing, then to the release whose last number matches the build number.
+     * "0" when there's no way to tell.
+     */
+    fun installedVersion(name: String?, code: Long, remembered: String?, releases: List<String>): String =
+        name?.takeIf { versionOf(it) != null }
+            ?: remembered?.takeIf { it.substringBefore('|') == code.toString() }?.substringAfter('|')
+            ?: releases.firstOrNull { it.substringAfterLast('.') == code.toString() }
+            ?: "0"
+
     fun isNewer(a: String, b: String) = compare(a, b) > 0
 
     /** The APK to install: never a test build, and the phone's own chip type if there are several. */
