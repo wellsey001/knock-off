@@ -20,25 +20,28 @@ def tap(t,last=False,tries=10):
 def ver(p): return re.findall(r"versionName=(\S+)",sh("dumpsys package "+p))[:1]
 P="com.wellsey.knockoff"
 sh("settings put global hide_error_dialogs 1"); time.sleep(20); calm()
-print(subprocess.run("adb install KnockOff.apk",shell=True,capture_output=True,text=True).stdout)
-sh(f"pm grant {P} android.permission.POST_NOTIFICATIONS")
-sh(f"am start -n {P}/.MainActivity"); time.sleep(25); calm(); shot(1); print("HOME",texts())
 
-
-sh(f"appops set {P} REQUEST_INSTALL_PACKAGES allow")
-for _ in range(8):
-    if "Ad-iós" in texts(): break
-    time.sleep(10); sh("input swipe 500 700 500 1700 300"); time.sleep(12)
-
-print(subprocess.run("adb install Rudder.apk",shell=True,capture_output=True,text=True).stdout)
-sh("input keyevent 3"); time.sleep(3); sh(f"am start -n {P}/.MainActivity"); time.sleep(6)
-for _ in range(2): sh("input swipe 500 900 500 1900 200"); time.sleep(6)
-shot(2); print("HOME",texts())
-if not tap("Dead Letter",tries=2): sh("input swipe 500 1500 500 900 400"); time.sleep(2); tap("Dead Letter")
-time.sleep(5); shot(3); print("DETAIL",texts()); tap("Install")
-for i in range(25):
+for a in ["KnockOff","Rudder","Natter","Burrow","Glimpse","Earshot"]: print(a,subprocess.run(f"adb install {a}.apk",shell=True,capture_output=True,text=True).stdout.split()[-1:])
+sh("cmd uimode night yes"); sh(f"pm grant {P} android.permission.POST_NOTIFICATIONS"); sh(f"appops set {P} REQUEST_INSTALL_PACKAGES allow")
+sh(f"am start -n {P}/.MainActivity"); time.sleep(25); calm()
+for _ in range(5):
+    if "My apps" in texts() and any("Update" in t and "MB" in t for t in texts()): break
+    sh("input swipe 500 900 500 1900 300"); time.sleep(12)
+time.sleep(4); shot(1); print("HOME updates",texts())
+sh("input swipe 500 1700 500 700 300"); time.sleep(1); shot(2)
+tap("My apps"); time.sleep(2); shot(3); print("HOME mine",texts())
+tap("Get more"); time.sleep(3); shot(4); print("HOME more",texts())
+tap("Dead Letter"); time.sleep(5); shot(5); print("DETAIL",texts()); sh("input keyevent 4"); time.sleep(1)
+print("HOME back keeps tab",texts()[:3])
+tap("Updates"); time.sleep(1); sh("input swipe 500 1700 500 700 300"); time.sleep(1)
+both=[t for t in texts() if t.startswith("Update both") or t.startswith("Update all")]; print("HOME both",both)
+if both: tap(both[0])
+for i in range(45):
     t=texts()
-    if any("do you want" in x.lower() for x in t): tap("Install",last=True); break
+    if any("do you want" in x.lower() or "update this app" in x.lower() for x in t): tap("Update",last=True); print("CONFIRM",t[:3]); time.sleep(3)
+    if i==1: shot(6)
+    if "All up to date" in t: break
     time.sleep(2)
-time.sleep(12); shot(4); print("DETAIL after",texts()[:6],"RUDDER dl",ver("com.wellsey.deadletter"))
-print("CRASH",sh("logcat -d -b crash")[-600:])
+time.sleep(2); shot(7); print("HOME end",texts(),"RUDDER",ver("com.wellsey.rudder"),ver("com.wellsey.natter"))
+sh("cmd uimode night no"); time.sleep(3); tap("Get more"); time.sleep(2); shot(8)
+print("CRASH",sh("logcat -d -b crash")[-1500:])
