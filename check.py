@@ -24,7 +24,7 @@ from PIL import Image
 APPS=[("knock-off","knockoff"),("Adios","adios"),("are-we-still-on","stillon"),("Burrow","burrow"),("dead-letter","deadletter"),("Folio-For-Android","folio"),("Glimpse","glimpse"),("Natter","natter"),("Rudder","rudder"),("bants-android","bants"),("Sundial","sundial"),("PocketTool","pockettool")]
 sh("settings put global hide_error_dialogs 1"); print("RUDDER scale",sh("settings get global animator_duration_scale")); time.sleep(25); calm()
 
-HOW={"knockoff":["Settings"],"adios":["Settings"],"stillon":["Settings"],"burrow":["Settings"],"folio":["Settings"],"glimpse":["More","Settings"],"natter":["Settings"],"rudder":["More","Settings"],"sundial":["Settings"]}
+HOW={"knockoff":["Settings"],"adios":["Settings"],"stillon":["Settings"],"burrow":["Settings"],"folio":["Settings"],"glimpse":["More","Settings"],"natter":["Not now","Settings"],"rudder":["Settings"],"sundial":["Settings"]}
 sh("adb root"); time.sleep(4)
 def view(): return "OpeningView" in sh("dumpsys activity top")
 def launch(c):

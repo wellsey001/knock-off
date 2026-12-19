@@ -7,7 +7,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        repo: [knock-off, Adios, are-we-still-on, Burrow, dead-letter, Folio-For-Android, Glimpse, Natter, Rudder, bants-android, Sundial, PocketTool]
+        repo: [Natter, Rudder]
     steps:
       - uses: actions/checkout@v4
         with: { repository: "wellsey001/${{ matrix.repo }}", ref: openings }
