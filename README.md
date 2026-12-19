@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/icon.png" width="112" alt="Knock-Off icon: a fluorescent price sticker giving you a dodgy wink">
+  <img src="docs/icon.png" width="112" alt="Knock-Off icon: a carrier bag in sunglasses, grinning with a gold tooth">
 </p>
 
 <h1 align="center">Knock-Off</h1>

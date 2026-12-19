@@ -1,6 +1,6 @@
 <resources>
     <string name="app_name">Knock-Off</string>
-    <color name="ic_launcher_background">#FF17133A</color>
+    <color name="ic_launcher_background">#FF12B886</color>
     <color name="launch_background">#FFF3F2FA</color>
     <style name="Theme.KnockOff" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:windowBackground">@color/launch_background</item>
