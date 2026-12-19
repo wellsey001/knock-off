@@ -2,19 +2,40 @@ name: Emulator check
 on: { push: { branches: [emulator-check] } }
 permissions: { contents: read }
 jobs:
-  try:
+  build:
     runs-on: ubuntu-latest
-    env: { GH_TOKEN: "${{ github.token }}" }
+    strategy:
+      fail-fast: false
+      matrix:
+        repo: [knock-off, Adios, are-we-still-on, Burrow, dead-letter, Folio-For-Android, Glimpse, Natter, Rudder, bants-android, Sundial, PocketTool]
     steps:
       - uses: actions/checkout@v4
-      - run: pip install pillow --break-system-packages
+        with: { repository: "wellsey001/${{ matrix.repo }}", ref: openings }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: "${{ (matrix.repo == 'bants-android' || matrix.repo == 'Sundial') && '8.9' || '' }}" }
       - run: |
-          for v in 0.49.0 1.0.0; do gh release download v$v -R wellsey001/snippy -p "Snippy-$v.apk"; done
-          BT="$ANDROID_HOME/build-tools/$(ls $ANDROID_HOME/build-tools | sort -V | tail -1)"
-          for v in 0.49.0 1.0.0; do echo "RUDDER $v $($BT/apksigner verify --print-certs Snippy-$v.apk 2>/dev/null | grep -m1 -oE 'SHA-256 digest: .{16}')"; done
+          if [ ${{ matrix.repo }} = PocketTool ]; then node scripts/fetch-offline.mjs --no-models; node scripts/stamp-version.mjs; cd android; fi
+          if [ -f gradlew ]; then chmod +x gradlew; G=./gradlew; else G=gradle; fi
+          V=Release; [ ${{ matrix.repo }} = Sundial ] && V=Debug; [ ${{ matrix.repo }} = bants-android ] && V=Debug
+          $G assemble$V --no-daemon 2>&1 | tee log.txt | tail -25; test ${PIPESTATUS[0]} = 0 || { grep -E "^e: |error:" log.txt | head; exit 1; }
+          cp $(ls app/build/outputs/apk/*/*.apk | grep -v unsigned | head -1) $GITHUB_WORKSPACE/${{ matrix.repo }}.apk
+      - uses: actions/upload-artifact@v4
+        with: { name: "apk-${{ matrix.repo }}", path: "${{ matrix.repo }}.apk" }
+  try:
+    needs: build
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { pattern: "apk-*", merge-multiple: true }
+      - run: pip install pillow --break-system-packages -q; sudo apt-get install -y -q ffmpeg >/dev/null; ls -l *.apk
+      - run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
       - uses: reactivecircus/android-emulator-runner@v2
-        with: { api-level: 34, arch: x86_64, target: google_apis, profile: pixel_6, script: timeout 300 python3 -u check.py, disable-animations: true }
+        with: { api-level: 34, arch: x86_64, target: google_apis, profile: pixel_6, script: timeout 900 python3 -u check.py }
       - if: always()
         run: for f in s*.jpg; do echo "IMG $f"; base64 -w 4000 $f | sed 's/^/B64 /'; done
