@@ -24,14 +24,16 @@ print(subprocess.run("adb install KnockOff.apk",shell=True,capture_output=True,t
 sh(f"pm grant {P} android.permission.POST_NOTIFICATIONS")
 sh(f"am start -n {P}/.MainActivity"); time.sleep(25); calm(); shot(1); print("HOME",texts())
 
+
 sh(f"appops set {P} REQUEST_INSTALL_PACKAGES allow")
-print("RUDDER before",ver(P)); tap("Update")
+E="io.github.wellsey001.earshot"
+print("RUDDER earshot",subprocess.run("adb install earshot.apk",shell=True,capture_output=True,text=True).stdout, sh(f"dumpsys package {E} | grep -i version"))
+sh("input keyevent 3"); time.sleep(3); sh(f"am start -n {P}/.MainActivity"); time.sleep(6); shot(2); print("HOME existing copy",texts()[:14])
+sh(f"pm uninstall {E}"); sh("input keyevent 3"); time.sleep(3); sh(f"am start -n {P}/.MainActivity"); time.sleep(5)
+tap("Earshot"); time.sleep(5); tap("Install")
 for i in range(25):
     t=texts()
-    if any("do you want" in x.lower() for x in t): print("CONFIRM",t); shot(2); tap("Update",last=True); break
-    if ver(P)==["0.1.5"]: break
+    if any("do you want" in x.lower() for x in t): tap("Install",last=True); break
     time.sleep(2)
-time.sleep(12); print("RUDDER after",ver(P))
-sh(f"am start -n {P}/.MainActivity"); time.sleep(10); shot(3); print("HOME2",texts()[:8])
-sh(f"am start -a android.settings.APPLICATION_DETAILS_SETTINGS -d package:{P}"); time.sleep(5); shot(4)
-print("CRASH",sh("logcat -d -b crash")[-3000:])
+time.sleep(12); shot(3); print("DETAIL after",texts()[:8])
+print("CRASH",sh("logcat -d -b crash")[-600:])

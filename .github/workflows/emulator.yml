@@ -7,9 +7,9 @@ jobs:
     env: { GH_TOKEN: "${{ github.token }}" }
     steps:
       - uses: actions/checkout@v4
-      - run: curl -s https://api.github.com/rate_limit | head -12
+      - run: curl -s https://api.github.com/rate_limit | head -12; gh release download -R wellsey001/gig-calendar -p "*.apk" -O earshot.apk
       - run: pip install pillow --break-system-packages
-      - run: gh release download v0.1.4 -R wellsey001/knock-off -p KnockOff.apk
+      - run: gh release download v0.1.6 -R wellsey001/knock-off -p KnockOff.apk
       - run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
