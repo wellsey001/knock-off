@@ -21,28 +21,9 @@ def ver(p): return re.findall(r"versionName=(\S+)",sh("dumpsys package "+p))[:1]
 P="com.wellsey.knockoff"
 sh("settings put global hide_error_dialogs 1"); time.sleep(20); calm()
 
-for a in ["KnockOff","Rudder","Natter","Burrow","Glimpse","Earshot"]: print(a,subprocess.run(f"adb install {a}.apk",shell=True,capture_output=True,text=True).stdout.split()[-1:])
-sh("cmd uimode night yes"); sh(f"pm grant {P} android.permission.POST_NOTIFICATIONS"); sh(f"appops set {P} REQUEST_INSTALL_PACKAGES allow")
-def net():
-    for i in range(20):
-        c=sh("curl -s -m 8 -o /dev/null -w %{http_code} https://api.github.com/zen").strip()
-        if c=="200": return f"net ok after {i}"
-        if i%5==4: sh("cmd connectivity airplane-mode enable"); time.sleep(3); sh("cmd connectivity airplane-mode disable")
-        time.sleep(6)
-    return "net never came up "+c
-sh(f"am start -n {P}/.MainActivity"); time.sleep(20); calm()
-for k in range(8):
-    if any("MB" in t for t in texts()): break
-    sh("input swipe 500 900 500 1900 300"); time.sleep(12)
-time.sleep(2)
-tap("My apps"); time.sleep(2); tap("Music"); time.sleep(2); shot(1); print("HOME mine music",texts())
-tap("Get more"); time.sleep(2); shot(2); print("HOME more",texts()[:10]); tap("Social"); time.sleep(2); shot(3); print("HOME more social",texts())
-tap("Bants"); time.sleep(3); sh("input keyevent 4"); time.sleep(2); print("HOME back",texts())
-tap("My apps"); time.sleep(1); print("HOME mine keeps filter",texts()); tap("Music"); time.sleep(1); print("HOME tapped again shows all",len(texts()))
-tap("Update")
-for i in range(40):
-    t=texts()
-    if any("do you want" in x.lower() for x in t): tap("Update",last=True); break
-    time.sleep(2)
-time.sleep(14); shot(4); print("HOME end",texts()[:16],"RUDDER",ver("com.wellsey.burrow"))
+
+S="com.wellsey001.snippy"
+print("RUDDER old",subprocess.run("adb install Snippy-0.49.0.apk",shell=True,capture_output=True,text=True).stdout.split()[-1:],ver(S))
+print("RUDDER update",subprocess.run("adb install -r Snippy-1.0.0.apk",shell=True,capture_output=True,text=True).stdout.split()[-1:],ver(S))
+sh(f"monkey -p {S} -c android.intent.category.LAUNCHER 1"); time.sleep(20); calm(); shot(1); print("HOME",texts())
 print("CRASH",sh("logcat -d -b crash")[-1500:])

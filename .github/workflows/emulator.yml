@@ -1,6 +1,6 @@
 name: Emulator check
 on: { push: { branches: [emulator-check] } }
-permissions: { contents: read, actions: read }
+permissions: { contents: read }
 jobs:
   try:
     runs-on: ubuntu-latest
@@ -8,19 +8,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: pip install pillow --break-system-packages
-      - run: gh run download 50469210558 -R wellsey001/knock-off -n KnockOff-apk
       - run: |
-          gh release download v0.1.65 -R wellsey001/Rudder -p Rudder.apk
-          T=$(gh release list -R wellsey001/Natter --limit 5 --json tagName --jq '.[2].tagName'); gh release download "$T" -R wellsey001/Natter -p Natter.apk
-          gh release download v0.1.40 -R wellsey001/Burrow -p Burrow.apk; gh release download -R wellsey001/Glimpse -p Glimpse.apk; gh release download -R wellsey001/gig-calendar -p '*.apk' -O Earshot.apk
-          ls -l *.apk
-      - run: |
+          for v in 0.49.0 1.0.0; do gh release download v$v -R wellsey001/snippy -p "Snippy-$v.apk"; done
           BT="$ANDROID_HOME/build-tools/$(ls $ANDROID_HOME/build-tools | sort -V | tail -1)"
-          for t in v0.1.8 v1.0.9; do gh release download $t -R wellsey001/Adios -p '*.apk' -O ad-$t.apk; echo "RUDDER ADKEY $t $($BT/apksigner verify --print-certs ad-$t.apk | grep -m1 -oE 'SHA-256 digest: .{16}')"; done; rm ad-*.apk
-      - run: |
+          for v in 0.49.0 1.0.0; do echo "RUDDER $v $($BT/apksigner verify --print-certs Snippy-$v.apk 2>/dev/null | grep -m1 -oE 'SHA-256 digest: .{16}')"; done
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
       - uses: reactivecircus/android-emulator-runner@v2
-        with: { api-level: 34, arch: x86_64, target: google_apis, profile: pixel_6, script: timeout 480 python3 -u check.py, disable-animations: true }
+        with: { api-level: 34, arch: x86_64, target: google_apis, profile: pixel_6, script: timeout 300 python3 -u check.py, disable-animations: true }
       - if: always()
         run: for f in s*.jpg; do echo "IMG $f"; base64 -w 4000 $f | sed 's/^/B64 /'; done
