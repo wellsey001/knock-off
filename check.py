@@ -23,9 +23,19 @@ sh("settings put global hide_error_dialogs 1"); time.sleep(20); calm()
 
 for a in ["KnockOff","Rudder","Natter","Burrow","Glimpse","Earshot"]: print(a,subprocess.run(f"adb install {a}.apk",shell=True,capture_output=True,text=True).stdout.split()[-1:])
 sh("cmd uimode night yes"); sh(f"pm grant {P} android.permission.POST_NOTIFICATIONS"); sh(f"appops set {P} REQUEST_INSTALL_PACKAGES allow")
-sh(f"am start -n {P}/.MainActivity"); time.sleep(25); calm()
-for _ in range(5):
-    if "My apps" in texts() and any("Update" in t and "MB" in t for t in texts()): break
+def net():
+    for i in range(20):
+        c=sh("curl -s -m 8 -o /dev/null -w %{http_code} https://api.github.com/zen").strip()
+        if c=="200": return f"net ok after {i}"
+        if i%5==4: sh("cmd connectivity airplane-mode enable"); time.sleep(3); sh("cmd connectivity airplane-mode disable")
+        time.sleep(6)
+    return "net never came up "+c
+print("HOME",net())
+sh("cmd connectivity airplane-mode enable"); time.sleep(4)
+sh(f"am start -n {P}/.MainActivity"); time.sleep(8); calm(); print("HOME offline",texts()[:2])
+sh("cmd connectivity airplane-mode disable"); time.sleep(5); print("HOME",net())
+for k in range(5):
+    if any("MB" in t for t in texts()): print("HOME recovered after pulls:",k); break
     sh("input swipe 500 900 500 1900 300"); time.sleep(12)
 time.sleep(4); shot(1); print("HOME updates",texts())
 sh("input swipe 500 1700 500 700 300"); time.sleep(1); shot(2)
