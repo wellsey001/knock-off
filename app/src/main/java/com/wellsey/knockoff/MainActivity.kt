@@ -13,6 +13,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        Opening.play(this, savedInstanceState, R.raw.opening_knock, 0xFF12B886.toInt())
         setContent { KnockOffTheme { KnockOffUi() } }
         lifecycleScope.launch {
             // Android only lets us open its install screen while we're in front

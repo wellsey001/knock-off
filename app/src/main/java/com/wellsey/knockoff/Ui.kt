@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -93,6 +94,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import java.text.DateFormat
@@ -543,6 +545,35 @@ private fun AppIcon(app: StoreApp, have: String?, size: Dp) {
     }
 }
 
+/** The app's own opening animation, which plays when you open its page. Null for apps that don't have one here. */
+private fun openingOf(app: StoreApp): Int? = when (app.repo) {
+    OWN_REPO -> R.raw.opening_knock
+    "Adios" -> R.raw.opening_adios
+    "are-we-still-on" -> R.raw.opening_stillon
+    "bants-android" -> R.raw.opening_bants
+    "Burrow" -> R.raw.opening_burrow
+    "dead-letter" -> R.raw.opening_dead
+    "gig-calendar" -> R.raw.opening_earshot
+    "Folio-For-Android" -> R.raw.opening_folio
+    "Glimpse" -> R.raw.opening_glimpse
+    "Natter" -> R.raw.opening_natter
+    "PocketTool" -> R.raw.opening_pocket
+    "Rudder" -> R.raw.opening_rudder
+    "snippy" -> R.raw.opening_snippy
+    "Sundial" -> R.raw.opening_sundial
+    "Tinto---Photo-Image-Editor" -> R.raw.opening_tinto
+    else -> null
+}
+
+/** Plays once, then holds on the logo and name. Tap to see it again. */
+@Composable
+private fun OpeningBanner(app: StoreApp, opening: Int) {
+    AndroidView(
+        factory = { OpeningView(it, crop = true).apply { load(opening) } },
+        modifier = Modifier.fillMaxWidth().height(250.dp).semantics { contentDescription = app.name; heading() },
+    )
+}
+
 @Composable
 private fun Heading(text: String) =
     Text(text, Modifier.padding(top = 24.dp, bottom = 4.dp).semantics { heading() }, style = MaterialTheme.typography.titleLarge)
@@ -567,23 +598,24 @@ private fun Details(app: StoreApp, allowed: Allowed, onBack: () -> Unit) {
         IconButton(onClick = onBack, modifier = Modifier.padding(vertical = 4.dp).offset(x = (-12).dp)) {
             Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
         }
-        Column(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(accent.back).padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+        val opening = openingOf(app)
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(accent.back)) {
+        if (opening != null) OpeningBanner(app, opening)
+        Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            val version = when (status) {
+                Status.UPDATE -> versions(app, have)
+                Status.CURRENT -> "$have, up to date"
+                Status.NOT_INSTALLED -> app.latest.version
+            }
+            if (opening != null) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                CategoryLabel(app, onCard = true)
+                Text(version, color = accent.text, style = MaterialTheme.typography.titleMedium)
+            } else Row(verticalAlignment = Alignment.CenterVertically) {
                 AppIcon(app, have, 92.dp)
                 Spacer(Modifier.width(16.dp))
                 Column {
                     Text(app.name, color = accent.text, style = MaterialTheme.typography.headlineLarge, lineHeight = 34.sp, letterSpacing = (-0.03).em)
-                    Text(
-                        when (status) {
-                            Status.UPDATE -> versions(app, have)
-                            Status.CURRENT -> "$have, up to date"
-                            Status.NOT_INSTALLED -> app.latest.version
-                        },
-                        Modifier.padding(top = 4.dp), color = accent.text, style = MaterialTheme.typography.bodyLarge,
-                    )
+                    Text(version, Modifier.padding(top = 4.dp), color = accent.text, style = MaterialTheme.typography.bodyLarge)
                     CategoryLabel(app, Modifier.padding(top = 6.dp), onCard = true)
                 }
             }
@@ -594,6 +626,7 @@ private fun Details(app: StoreApp, allowed: Allowed, onBack: () -> Unit) {
                 onClick = { launch(ctx, app) }, modifier = Modifier.fillMaxWidth(),
                 colors = ButtonDefaults.outlinedButtonColors(contentColor = accent.text),
             ) { Text("Open") }
+        }
         }
 
         val notes = app.latest.notes
