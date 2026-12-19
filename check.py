@@ -26,6 +26,9 @@ sh(f"am start -n {P}/.MainActivity"); time.sleep(25); calm(); shot(1); print("HO
 
 
 sh(f"appops set {P} REQUEST_INSTALL_PACKAGES allow")
+for _ in range(8):
+    if "Ad-iós" in texts(): break
+    time.sleep(10); sh("input swipe 500 700 500 1700 300"); time.sleep(12)
 E="io.github.wellsey001.earshot"
 print("RUDDER earshot",subprocess.run("adb install earshot.apk",shell=True,capture_output=True,text=True).stdout, sh(f"dumpsys package {E} | grep -i version"))
 sh("input keyevent 3"); time.sleep(3); sh(f"am start -n {P}/.MainActivity"); time.sleep(6); shot(2); print("HOME existing copy",texts()[:14])
