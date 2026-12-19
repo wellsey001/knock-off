@@ -48,6 +48,11 @@ object Store {
     val problem = MutableStateFlow<String?>(null)
     val lastChecked = MutableStateFlow(0L)
     val notify = MutableStateFlow(true)
+    /** The GitHub token, if you've added one. */
+    val token = MutableStateFlow<String?>(null)
+    /** "4,980 of 5,000 left this hour", from GitHub's last answer. */
+    val allowance = MutableStateFlow<String?>(null)
+    private var lastForced = 0L
     /** Android's "Update this app?" screen, waiting to be opened. */
     val confirm = MutableStateFlow<Intent?>(null)
 
@@ -55,6 +60,9 @@ object Store {
         ctx = context.applicationContext
         prefs = ctx.getSharedPreferences("store", Context.MODE_PRIVATE)
         notify.value = prefs.getBoolean("notify", true)
+        token.value = prefs.getString("token", null)?.takeIf { it.isNotBlank() }
+        Catalogue.token = token.value
+        Catalogue.cacheDir = java.io.File(ctx.cacheDir, "github")
         lastChecked.value = prefs.getLong("checked", 0)
         entries = prefs.getString("entries", null)?.let { runCatching { Catalogue.load(it) }.getOrNull() }.orEmpty()
         show()
@@ -88,7 +96,27 @@ object Store {
     fun updates(): List<StoreApp> = apps.value.filter { status(it, installed.value) == Status.UPDATE }
 
     fun check(force: Boolean) {
-        scope.launch { refresh(force) }
+        // A second pull within a few minutes only looks for repos that changed, which is nearly free.
+        val now = System.currentTimeMillis()
+        val really = force && now - lastForced > 5 * 60_000L
+        if (really) lastForced = now
+        scope.launch { refresh(really) }
+    }
+
+    fun setToken(t: String?) {
+        val clean = t?.trim()?.takeIf { it.isNotEmpty() }
+        token.value = clean
+        Catalogue.token = clean
+        prefs.edit().apply { if (clean == null) remove("token") else putString("token", clean) }.apply()
+        allowance.value = null
+        check(force = false)
+    }
+
+    private fun noteAllowance() {
+        val left = Catalogue.remaining ?: return
+        val of = Catalogue.limit ?: return
+        val f = java.text.NumberFormat.getIntegerInstance()
+        allowance.value = "${f.format(left)} of ${f.format(of)} GitHub checks left this hour"
     }
 
     /** True if GitHub could be reached. */
@@ -110,6 +138,7 @@ object Store {
         } catch (e: org.json.JSONException) {
             problem.value = "GitHub sent something unexpected. Try again in a bit."
         } finally {
+            noteAllowance()
             checking.value = false
             refreshing.unlock()
         }

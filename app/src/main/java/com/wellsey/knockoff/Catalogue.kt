@@ -45,6 +45,17 @@ class ShopException(message: String) : IOException(message)
 /** Reads repos and releases from GitHub's public API. Blocking: call it off the main thread. */
 object Catalogue {
     private const val API = "https://api.github.com"
+
+    /** An optional GitHub token: lifts the limit from 60 checks an hour to 5,000. */
+    @Volatile var token: String? = null
+
+    /** Where GitHub's last answers are kept, so unchanged ones can be re-used. */
+    @Volatile var cacheDir: java.io.File? = null
+
+    /** What GitHub said about the limit on its last answer: checks left, the hour's total, and when it resets. */
+    @Volatile var remaining: Int? = null
+    @Volatile var limit: Int? = null
+    @Volatile var resetAt: Long? = null
     private const val RAW = "https://raw.githubusercontent.com"
 
     // GitHub builds take a few minutes, so a release can turn up well after the push it came from
@@ -64,7 +75,10 @@ object Catalogue {
             if (r.optBoolean("archived") || r.optBoolean("fork")) return@mapNotNull null
             val pushed = r.optString("pushed_at")
             val settled = had != null && had.pushedAt == pushed && had.fetchedAt > millis(pushed) + SETTLE_MS
-            if (had != null && settled && !(force && had.app != null)) return@mapNotNull had
+            // A repo that's still settling (its build may not be out yet) is asked about again, but not more
+            // than every ten minutes unless you pull to refresh.
+            val recent = had != null && had.pushedAt == pushed && now - had.fetchedAt < 10 * 60_000L
+            if (had != null && (settled || recent) && !(force && had.app != null)) return@mapNotNull had
             val description = if (r.isNull("description")) "" else r.optString("description")
             RepoEntry(repo, pushed, now, readApp(repo, description, had?.app))
         }
@@ -132,18 +146,57 @@ object Catalogue {
         c.readTimeout = 20_000
         c.useCaches = false
         c.setRequestProperty("User-Agent", "Knock-Off")
-        if (url.startsWith(API)) c.setRequestProperty("Accept", "application/vnd.github+json")
+        val api = url.startsWith(API)
+        // Ask "has this changed since last time?": an unchanged answer comes back empty, and with a
+        // token it doesn't count towards the hourly limit at all.
+        val kept = if (api) cached(url) else null
+        if (api) {
+            c.setRequestProperty("Accept", "application/vnd.github+json")
+            token?.let { c.setRequestProperty("Authorization", "Bearer $it") }
+            kept?.let { c.setRequestProperty("If-None-Match", it.first) }
+        }
         try {
             val code = c.responseCode
-            if (code in 200..299) return c.inputStream.bufferedReader().use { it.readText() }
+            if (api) {
+                c.getHeaderField("X-RateLimit-Remaining")?.toIntOrNull()?.let { remaining = it }
+                c.getHeaderField("X-RateLimit-Limit")?.toIntOrNull()?.let { limit = it }
+                c.getHeaderField("X-RateLimit-Reset")?.toLongOrNull()?.let { resetAt = it * 1000 }
+            }
+            if (code == 304 && kept != null) return kept.second
+            if (code in 200..299) {
+                val body = c.inputStream.bufferedReader().use { it.readText() }
+                if (api) c.getHeaderField("ETag")?.let { keep(url, it, body) }
+                return body
+            }
+            if (code == 401 && token != null) throw ShopException("GitHub didn't accept your token. Check it in Settings, or remove it.")
             if (code == 429 || (code == 403 && c.getHeaderField("X-RateLimit-Remaining") == "0")) {
                 val reset = c.getHeaderField("X-RateLimit-Reset")?.toLongOrNull()
                 val time = reset?.let { DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(it * 1000)) }
-                throw ShopException("GitHub's hourly limit is used up. Try again ${if (time != null) "after $time" else "in an hour"}.")
+                val tip = if (token == null) " Adding a GitHub token in Settings lifts the limit." else ""
+                throw ShopException("GitHub's hourly limit is used up. Try again ${if (time != null) "after $time" else "in an hour"}.$tip")
             }
             throw ShopException("GitHub answered with an error ($code). Try again in a bit.")
         } finally {
             c.disconnect()
+        }
+    }
+
+    private fun cacheFile(url: String): java.io.File? = cacheDir?.let { java.io.File(it, "gh-" + Integer.toHexString(url.hashCode()) + "-" + url.length) }
+
+    private fun cached(url: String): Pair<String, String>? = try {
+        cacheFile(url)?.takeIf { it.exists() }?.readText()?.let { t ->
+            val nl = t.indexOf('\n')
+            val head = t.substring(0, nl).split('\t')
+            if (head.size == 2 && head[1] == url) head[0] to t.substring(nl + 1) else null
+        }
+    } catch (e: Exception) {
+        null
+    }
+
+    private fun keep(url: String, etag: String, body: String) {
+        try {
+            cacheFile(url)?.let { f -> f.parentFile?.mkdirs(); f.writeText("$etag\t$url\n$body") }
+        } catch (e: Exception) {
         }
     }
 

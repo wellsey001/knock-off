@@ -18,6 +18,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -691,8 +692,11 @@ private fun web(ctx: Context, url: String) {
 private fun SettingsSheet(onClose: () -> Unit) {
     val ctx = LocalContext.current
     val notify by Store.notify.collectAsStateWithLifecycle()
+    val token by Store.token.collectAsStateWithLifecycle()
+    val allowance by Store.allowance.collectAsStateWithLifecycle()
+    var typed by rememberSaveable { mutableStateOf("") }
     ModalBottomSheet(onDismissRequest = onClose) {
-        Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 28.dp)) {
+        Column(Modifier.verticalScroll(rememberScrollState()).imePadding().padding(horizontal = 24.dp).padding(bottom = 28.dp)) {
             Text("Settings", style = MaterialTheme.typography.titleLarge)
             Row(Modifier.fillMaxWidth().padding(vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
@@ -706,6 +710,27 @@ private fun SettingsSheet(onClose: () -> Unit) {
                 onClick = { ctx.startActivity(Intent(AndroidSettings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(AndroidSettings.EXTRA_APP_PACKAGE, ctx.packageName)) },
                 modifier = Modifier.fillMaxWidth(),
             ) { Text("Android notification settings") }
+
+            Text("GitHub token", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 24.dp))
+            Text(
+                if (token == null) "Optional. Without one, GitHub allows 60 checks an hour, shared by every phone on your Wi-Fi. With one it's 5,000. Make a fine-grained token with read-only access to public repositories: it can't change anything."
+                else "Added. Knock-Off can check GitHub 5,000 times an hour.",
+                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            allowance?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp)) }
+            if (token == null) {
+                androidx.compose.material3.OutlinedTextField(
+                    typed, { typed = it }, Modifier.fillMaxWidth().padding(top = 12.dp),
+                    label = { Text("Paste your token") }, singleLine = true,
+                    visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                )
+                Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = { web(ctx, "https://github.com/settings/personal-access-tokens/new") }, modifier = Modifier.weight(1f)) { Text("Make one on GitHub") }
+                    Button(onClick = { Store.setToken(typed); typed = "" }, enabled = typed.isNotBlank(), modifier = Modifier.weight(1f)) { Text("Save") }
+                }
+            } else {
+                OutlinedButton(onClick = { Store.setToken(null) }, modifier = Modifier.fillMaxWidth().padding(top = 12.dp)) { Text("Remove token") }
+            }
         }
     }
 }
