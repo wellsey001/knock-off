@@ -70,6 +70,13 @@ class ShelfTest {
         assertNull(Shelf.taglineFrom("no heading here at all"))
     }
 
+    @Test fun guessesCategories() {
+        assertEquals("Video", Shelf.guessCategory("Snippy Video editor"))
+        assertEquals("Email", Shelf.guessCategory("Finds every newsletter in your Gmail"))
+        assertEquals("Photos", Shelf.guessCategory("A photo gallery"))
+        assertNull(Shelf.guessCategory("Profile of a gigantic thing")) // "file" and "gig" only count as whole words
+    }
+
     @Test fun formatsSizes() {
         assertEquals("4.2 MB", Shelf.megabytes(4_210_000))
         assertEquals("48 MB", Shelf.megabytes(48_200_000))

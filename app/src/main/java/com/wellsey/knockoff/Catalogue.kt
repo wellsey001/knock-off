@@ -13,24 +13,27 @@ const val OWNER = "wellsey001"
 const val OWN_REPO = "knock-off"
 
 /** Details for apps we already know. Anything else is worked out from its repo. */
-private data class Known(val name: String, val packageName: String, val description: String, val icon: String?)
+private data class Known(val name: String, val packageName: String, val description: String, val icon: String?, val category: String)
 
 private val known = mapOf(
-    OWN_REPO to Known("Knock-Off", "com.wellsey.knockoff", "This app: installs and updates all the others.", "docs/icon.png"),
-    "Adios" to Known("Ad-iós", "com.wellsey.adios", "An ad-free, privacy-focused YouTube app.", null),
-    "are-we-still-on" to Known("Are We Still On?", "com.wellsey.stillon", "Picks the plans out of your group chats.", "docs/icon.png"),
-    "bants-android" to Known("Bants", "com.wellsey.bants", "Messaging and servers, run from your own box.", "docs/icon.png"),
-    "Burrow" to Known("Burrow", "com.wellsey.burrow", "File manager with network shares and a clean-up tool.", "docs/icon.png"),
-    "dead-letter" to Known("Dead Letter", "com.wellsey.deadletter", "Unsubscribes you from Gmail newsletters and bins the lot.", "docs/icon.png"),
-    "gig-calendar" to Known("Earshot", "io.github.wellsey001.earshot", "Shows when the artists you listen to are playing nearby.", "icon-512.png"),
-    "Folio-For-Android" to Known("Folio", "com.wellsey.folio", "Read, sign, fill in and rearrange PDFs.", "docs/icon.png"),
-    "Glimpse" to Known("Glimpse", "com.wellsey.glimpse", "A fast, private photo gallery.", "docs/icon.png"),
-    "Natter" to Known("Natter", "com.wellsey.natter", "Phone, contacts and texts.", null),
-    "PocketTool" to Known("PocketTool", "com.wellsey.pockettool", "Everyday tools for images, PDFs, video and more.", "docs/logo.png"),
-    "Rudder" to Known("Rudder", "com.wellsey.rudder", "Steer your self-hosted media stack.", null),
-    "Sundial" to Known("Sundial", "com.wellsey.sundial", "A clean calendar for the accounts already on your phone.", "docs/icon.png"),
-    "Tinto---Photo-Image-Editor" to Known("Tinto", "com.tinto.photoeditor", "Photo editor with filters, text, stickers and collages.", "docs/icon.png"),
+    OWN_REPO to Known("Knock-Off", "com.wellsey.knockoff", "This app: installs and updates all the others.", "docs/icon.png", "Tools"),
+    "Adios" to Known("Ad-iós", "com.wellsey.adios", "An ad-free, privacy-focused YouTube app.", null, "Video"),
+    "are-we-still-on" to Known("Are We Still On?", "com.wellsey.stillon", "Picks the plans out of your group chats.", "docs/icon.png", "Social"),
+    "bants-android" to Known("Bants", "com.wellsey.bants", "Messaging and servers, run from your own box.", "docs/icon.png", "Social"),
+    "Burrow" to Known("Burrow", "com.wellsey.burrow", "File manager with network shares and a clean-up tool.", "docs/icon.png", "Tools"),
+    "dead-letter" to Known("Dead Letter", "com.wellsey.deadletter", "Unsubscribes you from Gmail newsletters and bins the lot.", "docs/icon.png", "Email"),
+    "gig-calendar" to Known("Earshot", "io.github.wellsey001.earshot", "Shows when the artists you listen to are playing nearby.", "icon-512.png", "Music"),
+    "Folio-For-Android" to Known("Folio", "com.wellsey.folio", "Read, sign, fill in and rearrange PDFs.", "docs/icon.png", "Documents"),
+    "Glimpse" to Known("Glimpse", "com.wellsey.glimpse", "A fast, private photo gallery.", "docs/icon.png", "Photos"),
+    "Natter" to Known("Natter", "com.wellsey.natter", "Phone, contacts and texts.", null, "Social"),
+    "PocketTool" to Known("PocketTool", "com.wellsey.pockettool", "Everyday tools for images, PDFs, video and more.", "docs/logo.png", "Tools"),
+    "Rudder" to Known("Rudder", "com.wellsey.rudder", "Steer your self-hosted media stack.", null, "Media server"),
+    "Sundial" to Known("Sundial", "com.wellsey.sundial", "A clean calendar for the accounts already on your phone.", "docs/icon.png", "Calendar"),
+    "Tinto---Photo-Image-Editor" to Known("Tinto", "com.tinto.photoeditor", "Photo editor with filters, text, stickers and collages.", "docs/icon.png", "Photos"),
 )
+
+/** What kind of app it is. Null if there's nothing to go on. */
+fun categoryOf(app: StoreApp): String? = known[app.repo]?.category ?: Shelf.guessCategory("${app.name} ${app.description}")
 
 /** What we last saw in one repo. [app] is null when it doesn't publish an Android app. */
 data class RepoEntry(val repo: String, val pushedAt: String, val fetchedAt: Long, val app: StoreApp?)

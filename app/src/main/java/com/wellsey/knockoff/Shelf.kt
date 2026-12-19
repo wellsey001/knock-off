@@ -118,6 +118,26 @@ object Shelf {
             .firstOrNull { it.length > 10 }
     }
 
+    // First match wins, so the more telling words come first
+    private val categories = listOf(
+        "Email" to listOf("gmail", "email", "inbox", "newsletter"),
+        "Games" to listOf("game", "puzzle", "quiz"),
+        "Calendar" to listOf("calendar", "agenda"),
+        "Documents" to listOf("pdf", "document", "notes", "scanner"),
+        "Media server" to listOf("jellyfin", "plex", "sonarr", "radarr", "media server", "media stack"),
+        "Video" to listOf("video", "youtube", "film", "movie"),
+        "Photos" to listOf("photo", "gallery", "image", "camera"),
+        "Music" to listOf("music", "spotify", "podcast", "audio", "gig", "gigs"),
+        "Social" to listOf("chat", "messaging", "message", "messages", "sms", "dialer", "contacts"),
+        "Tools" to listOf("file", "files", "tool", "tools", "launcher", "keyboard", "widget", "utility"),
+    )
+
+    /** A category for an app we've not met, from the words used to describe it. */
+    fun guessCategory(text: String): String? {
+        val words = " " + text.lowercase().replace(Regex("[^a-z]+"), " ") + " "
+        return categories.firstOrNull { (_, clues) -> clues.any { " $it " in words } }?.first
+    }
+
     fun megabytes(bytes: Long): String {
         val tenths = Math.round(bytes / 100_000.0)
         return if (tenths >= 100) "${Math.round(tenths / 10.0)} MB" else "${tenths / 10}.${tenths % 10} MB"

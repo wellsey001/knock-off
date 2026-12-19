@@ -322,6 +322,17 @@ private fun Empty(title: String, text: String) {
 
 private fun versions(app: StoreApp, have: String?) = "${if (have == null || have == "0") "Unknown" else have} → ${app.latest.version}"
 
+/** The category, as a small label in the app's colour. [onCard] swaps the colours round for coloured cards. */
+@Composable
+private fun CategoryLabel(app: StoreApp, modifier: Modifier = Modifier, onCard: Boolean = false) {
+    val category = categoryOf(app) ?: return
+    val accent = accentOf(app)
+    Text(
+        category, modifier.clip(RoundedCornerShape(7.dp)).background(if (onCard) accent.text else accent.back).padding(horizontal = 8.dp, vertical = 2.dp),
+        color = if (onCard) accent.back else accent.text, style = MaterialTheme.typography.labelMedium, maxLines = 1,
+    )
+}
+
 /** The first update: big, in the app's own colour, with what's new. */
 @Composable
 private fun BigCard(app: StoreApp, have: String?, step: Step?, allowed: Allowed, onOpen: (StoreApp) -> Unit) {
@@ -336,6 +347,7 @@ private fun BigCard(app: StoreApp, have: String?, step: Step?, allowed: Allowed,
             Spacer(Modifier.width(16.dp))
             Column {
                 Text(app.name, color = accent.text, style = MaterialTheme.typography.headlineLarge, lineHeight = 34.sp, letterSpacing = (-0.03).em)
+                CategoryLabel(app, Modifier.padding(top = 6.dp), onCard = true)
                 if (app.description.isNotEmpty()) Text(
                     app.description, Modifier.padding(top = 6.dp), color = accent.text, style = MaterialTheme.typography.bodyLarge,
                     maxLines = 3, overflow = TextOverflow.Ellipsis, lineHeight = 21.sp,
@@ -365,6 +377,7 @@ private fun SmallCard(app: StoreApp, have: String?, step: Step?, allowed: Allowe
         Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
             Text(app.name, color = accent.text, style = MaterialTheme.typography.titleLarge, fontSize = 20.sp)
             if (step != null) StepLine(step, accent) else {
+                CategoryLabel(app, Modifier.padding(vertical = 3.dp), onCard = true)
                 if (app.description.isNotEmpty()) Text(
                     app.description, color = accent.text, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis,
                 )
@@ -387,16 +400,15 @@ private fun AppRow(app: StoreApp, status: Status, have: String?, step: Step?, al
             val small = MaterialTheme.typography.bodyMedium
             val soft = MaterialTheme.colorScheme.onSurfaceVariant
             Text(app.name, style = MaterialTheme.typography.titleMedium, fontSize = 18.sp)
-            // What it is, for anything you might be about to install or update
-            if (status != Status.CURRENT && app.description.isNotEmpty()) {
-                Text(app.description, maxLines = 4, overflow = TextOverflow.Ellipsis, style = small, color = soft)
+            Row(Modifier.padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                CategoryLabel(app)
+                if (status != Status.UPDATE) Text(have ?: app.latest.version, style = small, color = soft, maxLines = 1)
             }
-            when {
-                step != null -> StepLine(step)
-                status == Status.UPDATE -> Text(versions(app, have), style = small, fontWeight = FontWeight.Bold)
-                status == Status.CURRENT -> Text(have.orEmpty(), style = small, color = soft)
-                app.description.isEmpty() -> Text(app.latest.version, style = small, color = soft)
+            if (app.description.isNotEmpty()) {
+                Text(app.description, maxLines = 3, overflow = TextOverflow.Ellipsis, style = small, color = soft)
             }
+            if (step != null) StepLine(step)
+            else if (status == Status.UPDATE) Text(versions(app, have), style = small, fontWeight = FontWeight.Bold)
         }
         MainButton(app, status, step, allowed)
     }
@@ -530,6 +542,7 @@ private fun Details(app: StoreApp, allowed: Allowed, onBack: () -> Unit) {
                         },
                         Modifier.padding(top = 4.dp), color = accent.text, style = MaterialTheme.typography.bodyLarge,
                     )
+                    CategoryLabel(app, Modifier.padding(top = 6.dp), onCard = true)
                 }
             }
             if (app.description.isNotEmpty()) Text(app.description, color = accent.text, style = MaterialTheme.typography.bodyLarge)
