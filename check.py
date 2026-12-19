@@ -29,14 +29,16 @@ sh(f"appops set {P} REQUEST_INSTALL_PACKAGES allow")
 for _ in range(8):
     if "Ad-iós" in texts(): break
     time.sleep(10); sh("input swipe 500 700 500 1700 300"); time.sleep(12)
-E="io.github.wellsey001.earshot"
-print("RUDDER earshot",subprocess.run("adb install earshot.apk",shell=True,capture_output=True,text=True).stdout, sh(f"dumpsys package {E} | grep -i version"))
-sh("input keyevent 3"); time.sleep(3); sh(f"am start -n {P}/.MainActivity"); time.sleep(6); shot(2); print("HOME existing copy",texts()[:14])
-sh(f"pm uninstall {E}"); sh("input keyevent 3"); time.sleep(3); sh(f"am start -n {P}/.MainActivity"); time.sleep(5)
-tap("Earshot"); time.sleep(5); tap("Install")
+
+print(subprocess.run("adb install Rudder.apk",shell=True,capture_output=True,text=True).stdout)
+sh("input keyevent 3"); time.sleep(3); sh(f"am start -n {P}/.MainActivity"); time.sleep(6)
+for _ in range(2): sh("input swipe 500 900 500 1900 200"); time.sleep(6)
+shot(2); print("HOME",texts())
+if not tap("Dead Letter",tries=2): sh("input swipe 500 1500 500 900 400"); time.sleep(2); tap("Dead Letter")
+time.sleep(5); shot(3); print("DETAIL",texts()); tap("Install")
 for i in range(25):
     t=texts()
     if any("do you want" in x.lower() for x in t): tap("Install",last=True); break
     time.sleep(2)
-time.sleep(12); shot(3); print("DETAIL after",texts()[:8])
+time.sleep(12); shot(4); print("DETAIL after",texts()[:6],"RUDDER dl",ver("com.wellsey.deadletter"))
 print("CRASH",sh("logcat -d -b crash")[-600:])
