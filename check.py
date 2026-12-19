@@ -34,13 +34,13 @@ rows=[]
 for repo,pk in APPS:
     if not os.path.exists(repo+".apk"): print("RUDDER missing",repo); continue
     pkg="com.wellsey."+pk
-    r=subprocess.run(f"adb install {repo}.apk",shell=True,capture_output=True,text=True); 
+    r=subprocess.run(f"adb install {repo}.apk",shell=True,capture_output=True,text=True); sh(f"cmd package compile -m speed -f {pkg}",120)
     for g in ("POST_NOTIFICATIONS","READ_CALENDAR","WRITE_CALENDAR","READ_MEDIA_IMAGES","READ_MEDIA_VIDEO","READ_CONTACTS","READ_CALL_LOG","CALL_PHONE"): sh(f"pm grant {pkg} android.permission.{g} 2>/dev/null")
     comp=sh(f"cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER {pkg}").strip().split("\n")[-1]
     sh("input keyevent 3"); time.sleep(1.5)
-    rec=subprocess.Popen("adb shell screenrecord --time-limit 8 --size 540x1200 /sdcard/r.mp4",shell=True); time.sleep(.8)
+    rec=subprocess.Popen("adb shell screenrecord --time-limit 16 --size 540x1200 /sdcard/r.mp4",shell=True); time.sleep(.8)
     sh(f"am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n {comp}"); rec.wait()
-    subprocess.run("adb pull /sdcard/r.mp4 r.mp4",shell=True,capture_output=True); s_=strip("r.mp4","x",fps=4,n=14,skip=4)
+    subprocess.run("adb pull /sdcard/r.mp4 r.mp4",shell=True,capture_output=True); s_=strip("r.mp4","x",fps=1.5,n=14,skip=1)
     if s_: rows.append(s_)
     alive=sh(f"pidof {pkg}").strip()
     if not alive: print("CRASH in",repo,sh("logcat -d -b crash")[-1500:], sh("getprop sys.boot_completed"))
@@ -60,14 +60,14 @@ for k in range(6):
     if len(texts())>14: break
     sh("input swipe 500 900 500 1900 300"); time.sleep(10)
 tap("My apps"); time.sleep(1); pages=[]
-for nm in ("Burrow","Dead Letter","Glimpse"):
+for nm in ("Bants","Natter"):
     q=[z for z in nodes() if z[0]==nm]
     if not q: print("HOME not visible",nm,texts()[:12]); continue
-    rec=subprocess.Popen("adb shell screenrecord --time-limit 5 --size 540x1200 /sdcard/r.mp4",shell=True); time.sleep(1)
+    rec=subprocess.Popen("adb shell screenrecord --time-limit 9 --size 540x1200 /sdcard/r.mp4",shell=True); time.sleep(1)
     sh(f"input tap {q[0][1]} {q[0][2]}"); rec.wait(); subprocess.run("adb pull /sdcard/r.mp4 r.mp4",shell=True,capture_output=True)
-    x=strip("r.mp4","x",fps=3,n=14); 
+    x=strip("r.mp4","x",fps=1.7,n=14); 
     if x: pages.append(x)
-    if nm=="Dead Letter": shot(5)
+    shot(5 if nm=="Bants" else 6)
     sh("input keyevent 4"); time.sleep(1)
 if pages:
     o=Image.new("RGB",(W,sum(x.height+4 for x in pages))); y=0
