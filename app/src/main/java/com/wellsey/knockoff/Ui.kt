@@ -258,15 +258,21 @@ private fun AppRow(
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
             Text(app.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (step != null) StepLine(step) else Text(
-                when (status) {
-                    Status.UPDATE -> "${if (have == "0") "Unknown" else have} → ${app.latest.version}"
-                    Status.CURRENT -> have.orEmpty()
-                    Status.NOT_INSTALLED -> app.description.ifEmpty { app.latest.version }
-                },
-                maxLines = 2, overflow = TextOverflow.Ellipsis,
-                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            val small = MaterialTheme.typography.bodyMedium
+            val soft = MaterialTheme.colorScheme.onSurfaceVariant
+            // What it is, for anything you might be about to install or update
+            if (status != Status.CURRENT && app.description.isNotEmpty()) {
+                Text(app.description, maxLines = 2, overflow = TextOverflow.Ellipsis, style = small, color = soft)
+            }
+            when {
+                step != null -> StepLine(step)
+                status == Status.UPDATE -> Text(
+                    "${if (have == "0") "Unknown" else have} → ${app.latest.version}",
+                    style = small, fontWeight = FontWeight.Medium,
+                )
+                status == Status.CURRENT -> Text(have.orEmpty(), style = small, color = soft)
+                app.description.isEmpty() -> Text(app.latest.version, style = small, color = soft)
+            }
         }
         Spacer(Modifier.width(12.dp))
         MainButton(app, status, step, allowed)
