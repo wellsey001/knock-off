@@ -8,7 +8,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: pip install pillow --break-system-packages
-      - run: gh run download 50462939032 -R wellsey001/knock-off -n KnockOff-apk
+      - run: gh run download 50466981058 -R wellsey001/knock-off -n KnockOff-apk
       - run: |
           gh release download v0.1.65 -R wellsey001/Rudder -p Rudder.apk
           T=$(gh release list -R wellsey001/Natter --limit 5 --json tagName --jq '.[2].tagName'); gh release download "$T" -R wellsey001/Natter -p Natter.apk
