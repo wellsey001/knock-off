@@ -284,10 +284,10 @@ private fun LazyListScope.updatesTab(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClickLabel = "Show my apps", onClick = onMine).padding(vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            current.take(4).forEachIndexed { i, a ->
-                Box(Modifier.offset(x = (-8 * i).dp).clip(RoundedCornerShape(11.dp)).background(MaterialTheme.colorScheme.background).padding(2.dp)) {
+            Row(Modifier.padding(end = 12.dp), horizontalArrangement = Arrangement.spacedBy((-8).dp)) {
+                current.take(4).forEach { a -> Box(Modifier.clip(RoundedCornerShape(11.dp)).background(MaterialTheme.colorScheme.background).padding(2.dp)) {
                     AppIcon(a, installed[a.packageName], 34.dp)
-                }
+                } }
             }
             Text(
                 when {
@@ -389,7 +389,7 @@ private fun AppRow(app: StoreApp, status: Status, have: String?, step: Step?, al
             Text(app.name, style = MaterialTheme.typography.titleMedium, fontSize = 18.sp)
             // What it is, for anything you might be about to install or update
             if (status != Status.CURRENT && app.description.isNotEmpty()) {
-                Text(app.description, maxLines = 2, overflow = TextOverflow.Ellipsis, style = small, color = soft)
+                Text(app.description, maxLines = 4, overflow = TextOverflow.Ellipsis, style = small, color = soft)
             }
             when {
                 step != null -> StepLine(step)
