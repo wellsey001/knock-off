@@ -21,11 +21,11 @@ def ver(p): return re.findall(r"versionName=(\S+)",sh("dumpsys package "+p))[:1]
 P="com.wellsey.knockoff"
 import os
 from PIL import Image
-APPS=[("knock-off","knockoff"),("Adios","adios"),("are-we-still-on","stillon"),("Burrow","burrow"),("dead-letter","deadletter"),("Folio-For-Android","folio"),("Glimpse","glimpse"),("Natter","natter"),("Rudder","rudder"),("bants-android","bants"),("Sundial","sundial"),("PocketTool","pockettool")]
-sh("settings put global hide_error_dialogs 1"); time.sleep(25); calm()
-def strip(video,out,fps=3,n=14):
+APPS=[("PocketTool","pockettool"),("knock-off","knockoff"),("Adios","adios"),("are-we-still-on","stillon"),("Burrow","burrow"),("dead-letter","deadletter"),("Folio-For-Android","folio"),("Glimpse","glimpse"),("Natter","natter"),("Rudder","rudder"),("bants-android","bants"),("Sundial","sundial")]
+sh("settings put global hide_error_dialogs 1"); print("RUDDER scale",sh("settings get global animator_duration_scale")); time.sleep(25); calm()
+def strip(video,out,fps=3,n=14,skip=0):
     subprocess.run(f"rm -f fr*.jpg; ffmpeg -loglevel error -i {video} -vf fps={fps},scale=130:-1 fr%02d.jpg",shell=True)
-    F=sorted(x for x in os.listdir(".") if x.startswith("fr") and x.endswith(".jpg"))[:n]
+    F=sorted(x for x in os.listdir(".") if x.startswith("fr") and x.endswith(".jpg"))[skip:skip+n]
     if not F: print("no frames",out); return None
     I=[Image.open(x) for x in F]; o=Image.new("RGB",(130*n+n*2,I[0].height))
     for i,x in enumerate(I): o.paste(x,(i*132,0))
@@ -38,11 +38,12 @@ for repo,pk in APPS:
     for g in ("POST_NOTIFICATIONS","READ_CALENDAR","WRITE_CALENDAR","READ_MEDIA_IMAGES","READ_MEDIA_VIDEO","READ_CONTACTS","READ_CALL_LOG","CALL_PHONE"): sh(f"pm grant {pkg} android.permission.{g} 2>/dev/null")
     comp=sh(f"cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER {pkg}").strip().split("\n")[-1]
     sh("input keyevent 3"); time.sleep(1.5)
-    rec=subprocess.Popen("adb shell screenrecord --time-limit 7 --size 540x1200 /sdcard/r.mp4",shell=True); time.sleep(1.2)
+    rec=subprocess.Popen("adb shell screenrecord --time-limit 8 --size 540x1200 /sdcard/r.mp4",shell=True); time.sleep(.8)
     sh(f"am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n {comp}"); rec.wait()
-    subprocess.run("adb pull /sdcard/r.mp4 r.mp4",shell=True,capture_output=True); s_=strip("r.mp4","x")
+    subprocess.run("adb pull /sdcard/r.mp4 r.mp4",shell=True,capture_output=True); s_=strip("r.mp4","x",fps=4,n=14,skip=4)
     if s_: rows.append(s_)
     alive=sh(f"pidof {pkg}").strip()
+    if not alive: print("CRASH in",repo,sh("logcat -d -b crash")[-1500:], sh("getprop sys.boot_completed"))
     # home and back again: no replay
     sh("input keyevent 3"); time.sleep(1); sh(f"am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n {comp}"); time.sleep(.5)
     top=sh("dumpsys activity top | grep -c OpeningView").strip()
