@@ -706,6 +706,15 @@ private fun SettingsSheet(onClose: () -> Unit) {
                 Spacer(Modifier.width(12.dp))
                 Switch(checked = notify, onCheckedChange = { Store.setNotify(it) })
             }
+            var opening by remember { mutableStateOf(Opening.isOn(ctx)) }
+            Row(Modifier.fillMaxWidth().padding(bottom = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Opening animation", style = MaterialTheme.typography.titleMedium)
+                    Text("Plays when you open Knock-Off. App pages keep theirs.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Spacer(Modifier.width(12.dp))
+                Switch(checked = opening, onCheckedChange = { opening = it; Opening.setOn(ctx, it) })
+            }
             OutlinedButton(
                 onClick = { ctx.startActivity(Intent(AndroidSettings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(AndroidSettings.EXTRA_APP_PACKAGE, ctx.packageName)) },
                 modifier = Modifier.fillMaxWidth(),
