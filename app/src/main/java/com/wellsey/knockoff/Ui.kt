@@ -588,7 +588,10 @@ private fun Details(app: StoreApp, allowed: Allowed, onBack: () -> Unit) {
     val ctx = LocalContext.current
     val soft = MaterialTheme.colorScheme.onSurfaceVariant
     val accent = accentOf(app)
-    val changes by produceState(emptyList<String>(), app.repo, app.latest.tag, have) { value = Store.changes(app) }
+    // Some apps use the commit as the release notes; don't say it twice
+    val changes by produceState(emptyList<String>(), app.repo, app.latest.tag, have) {
+        value = Store.changes(app).filterNot { it in app.latest.notes }
+    }
     val insets = WindowInsets.safeDrawing.asPaddingValues()
 
     Column(
