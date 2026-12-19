@@ -15,6 +15,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -48,6 +49,8 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -110,6 +113,9 @@ fun KnockOffUi() {
     val apps by Store.apps.collectAsStateWithLifecycle()
     var openRepo by rememberSaveable { mutableStateOf<String?>(null) }
     var tab by rememberSaveable { mutableStateOf(Tab.UPDATES) }
+    // One filter each for My apps and Get more. Null shows everything.
+    var mineFilter by rememberSaveable { mutableStateOf<String?>(null) }
+    var moreFilter by rememberSaveable { mutableStateOf<String?>(null) }
     var settings by rememberSaveable { mutableStateOf(false) }
     var needsAllowing by remember { mutableStateOf(false) }
     val ctx = LocalContext.current
@@ -131,7 +137,11 @@ fun KnockOffUi() {
             Details(app, allowed) { openRepo = null }
         } else {
             BackHandler(enabled = tab != Tab.UPDATES) { tab = Tab.UPDATES }
-            Main(apps, tab, { tab = it }, saved, allowed, onOpen = { openRepo = it.repo }, onSettings = { settings = true })
+            Main(
+                apps, tab, { tab = it },
+                filter = when (tab) { Tab.UPDATES -> null; Tab.MINE -> mineFilter; Tab.MORE -> moreFilter },
+                onFilter = { if (tab == Tab.MINE) mineFilter = it else moreFilter = it },
+                saved, allowed, onOpen = { openRepo = it.repo }, onSettings = { settings = true })
         }
     }
 
@@ -152,7 +162,8 @@ fun KnockOffUi() {
 
 @Composable
 private fun Main(
-    apps: List<StoreApp>, tab: Tab, onTab: (Tab) -> Unit, tabs: SaveableStateHolder, allowed: Allowed,
+    apps: List<StoreApp>, tab: Tab, onTab: (Tab) -> Unit,
+    filter: String?, onFilter: (String?) -> Unit, tabs: SaveableStateHolder, allowed: Allowed,
     onOpen: (StoreApp) -> Unit, onSettings: () -> Unit,
 ) {
     val installed by Store.installed.collectAsStateWithLifecycle()
@@ -175,9 +186,15 @@ private fun Main(
             Wordmark(Modifier.weight(1f))
             IconButton(onClick = onSettings) { Icon(painterResource(R.drawable.ic_settings), contentDescription = "Settings") }
         }
+        val here = when (tab) { Tab.UPDATES -> emptyList(); Tab.MINE -> updates + current; Tab.MORE -> available }
+        val categories = here.groupingBy(::shelfOf).eachCount().entries.sortedWith(compareBy({ -it.value }, { it.key })).map { it.key }
+        // A category can empty out, when its last app is installed or removed
+        val chosen = filter?.takeIf { it in categories }
+        val shown: (StoreApp) -> Boolean = { chosen == null || shelfOf(it) == chosen }
+        if (categories.size > 1) Filters(categories, chosen, onFilter)
         PullToRefreshBox(isRefreshing = checking, onRefresh = { Store.check(force = true) }, modifier = Modifier.weight(1f)) {
             // Each tab keeps its own scroll position
-            tabs.SaveableStateProvider(tab) {
+            tabs.SaveableStateProvider("$tab $chosen") {
                 LazyColumn(
                     Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 24.dp),
@@ -192,18 +209,43 @@ private fun Main(
                             if (updates.isEmpty() && current.isEmpty()) item(key = "none") {
                                 Empty("None of your apps are on here yet", "Find them under Get more.")
                             }
-                            items(updates, key = { it.repo }) { AppRow(it, Status.UPDATE, installed[it.packageName], steps[it.repo], allowed, onOpen) }
-                            items(current, key = { it.repo }) { AppRow(it, Status.CURRENT, installed[it.packageName], steps[it.repo], allowed, onOpen) }
+                            items(updates.filter(shown), key = { it.repo }) { AppRow(it, Status.UPDATE, installed[it.packageName], steps[it.repo], allowed, onOpen) }
+                            items(current.filter(shown), key = { it.repo }) { AppRow(it, Status.CURRENT, installed[it.packageName], steps[it.repo], allowed, onOpen) }
                         }
                         Tab.MORE -> {
                             if (available.isEmpty()) item(key = "lot") { Empty("You've got the lot", "New apps turn up here once they're on GitHub.") }
-                            items(available, key = { it.repo }) { AppRow(it, Status.NOT_INSTALLED, null, steps[it.repo], allowed, onOpen) }
+                            items(available.filter(shown), key = { it.repo }) { AppRow(it, Status.NOT_INSTALLED, null, steps[it.repo], allowed, onOpen) }
                         }
                     }
                 }
             }
         }
         TabBar(tab, updates.size, insets.calculateBottomPadding(), onTab)
+    }
+}
+
+private fun shelfOf(app: StoreApp) = categoryOf(app) ?: "Other"
+
+@Composable
+private fun Filters(categories: List<String>, chosen: String?, onChoose: (String?) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 20.dp).selectableGroup(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        (listOf<String?>(null) + categories).forEach { c ->
+            FilterChip(
+                selected = c == chosen,
+                // Tapping the chosen one again goes back to everything
+                onClick = { onChoose(if (c == chosen) null else c) },
+                label = { Text(c ?: "All") },
+                shape = CircleShape,
+                colors = FilterChipDefaults.filterChipColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainer, labelColor = MaterialTheme.colorScheme.onSurface,
+                    selectedContainerColor = Fluoro, selectedLabelColor = Ink,
+                ),
+                border = null,
+            )
+        }
     }
 }
 
