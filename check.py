@@ -1,1 +1,93 @@
-print("builds only")
+from lib import *
+import glob,json,datetime
+def R(*a): print("RUDDER",*a)
+def step(f):
+    try: f()
+    except Exception as e: R("ERROR in",f.__name__,repr(e)[:300])
+def tap2(t,**k): r=tap(t,**k); time.sleep(1.5); return r
+def has(t): return any(t.lower() in a.lower() for a in texts())
+def waitfor(t,n=40):
+    for _ in range(n):
+        if has(t): return True
+        time.sleep(2)
+    return False
+def down(): sh("input swipe 500 1800 500 700 300"); time.sleep(1)
+def put(xml,pkg,name):
+    open("p.xml","w").write('<?xml version="1.0" encoding="utf-8" standalone="yes" ?><map>'+xml+'</map>')
+    u=sh(f"stat -c %U /data/data/{pkg}").strip(); sh(f"mkdir -p /data/data/{pkg}/shared_prefs"); subprocess.run(f"adb push p.xml /data/data/{pkg}/shared_prefs/{name}.xml",shell=True,capture_output=True)
+    sh(f"chown -R {u}:{u} /data/data/{pkg}/shared_prefs; restorecon -R /data/data/{pkg}/shared_prefs")
+def pref(pkg,name): return sh(f"cat /data/data/{pkg}/shared_prefs/{name}.xml 2>/dev/null")
+def ko(tool=None): sh(f"am start -n {P}/.MainActivity"+(f" --es tool {tool}" if tool else "")); time.sleep(4); calm()
+sh("settings put global hide_error_dialogs 1"); sh("adb root"); time.sleep(5)
+ids=dict(zip(["Adios","are-we-still-on","Burrow","dead-letter","Folio-For-Android","Glimpse","Natter","Rudder","bants-android","Sundial","PocketTool","knock-off","snippy","Tinto---Photo-Image-Editor"],["com.wellsey."+x for x in "adios stillon burrow deadletter folio glimpse natter rudder bants sundial pockettool knockoff".split()]+["com.wellsey001.snippy","com.tinto.photoeditor"]))
+def setup():
+    for r,p in ids.items():
+        x=subprocess.run(f"adb install -g {r}.apk",shell=True,capture_output=True,text=True)
+        if "Success" not in x.stdout: R("install",r,(x.stdout+x.stderr)[-200:])
+    sh("appops set com.wellsey.burrow MANAGE_EXTERNAL_STORAGE allow"); sh("appops set com.wellsey.knockoff REQUEST_INSTALL_PACKAGES allow")
+    put('<string name="token">'+os.environ["GHT"]+'</string><boolean name="notify" value="false" />',P,"store"); put('<boolean name="on" value="false" />',P,"opening")
+    # things to find
+    subprocess.run("""python3 -c "from PIL import Image;Image.new('RGB',(800,600),(200,90,40)).save('zebra-beach.jpg')"; adb push zebra-beach.jpg /sdcard/Pictures/zebra-beach.jpg; echo hi > zebra-notes.txt; adb push zebra-notes.txt /sdcard/Download/zebra-notes.txt""",shell=True,capture_output=True)
+    sh("content call --uri content://media --method scan_volume --arg external_primary"); 
+    sh("content insert --uri content://com.android.calendar/calendars?caller_is_syncadapter=true\\&account_name=me\\&account_type=LOCAL --bind account_name:s:me --bind account_type:s:LOCAL --bind name:s:Mine --bind calendar_displayName:s:Mine --bind calendar_access_level:i:700 --bind ownerAccount:s:me --bind visible:i:1 --bind sync_events:i:1")
+    t=int((time.time()+86400)*1000)
+    sh(f"content insert --uri content://com.android.calendar/events --bind calendar_id:i:1 --bind title:s:'Zebra lunch with Maisie' --bind dtstart:l:{t} --bind dtend:l:{t+3600000} --bind eventTimezone:s:UTC")
+    sh("content insert --uri content://com.android.contacts/raw_contacts --bind account_type:n: --bind account_name:n:")
+    for b in ("mimetype:s:vnd.android.cursor.item/name --bind data1:s:'Maisie Zebra'","mimetype:s:vnd.android.cursor.item/phone_v2 --bind data1:s:07700900123 --bind data2:i:2","mimetype:s:vnd.android.cursor.item/contact_event --bind data1:s:1990-"+datetime.datetime.utcnow().strftime("%m-%d")+" --bind data2:i:3"):
+        sh("content insert --uri content://com.android.contacts/data --bind raw_contact_id:i:1 --bind "+b)
+    sh("content insert --uri content://sms/inbox --bind address:s:07700900123 --bind body:s:'Seen the zebra yet?' --bind date:l:%d"%(time.time()*1000))
+    R("seeded", "events",sh("content query --uri content://com.android.calendar/events --projection title").strip()[-60:],"| sms",sh("content query --uri content://sms --projection body").strip()[-50:],"| contact data",len(sh("content query --uri content://com.android.contacts/data --projection data1").splitlines()))
+    put('<string name="list">[{&quot;id&quot;:&quot;a1&quot;,&quot;kind&quot;:&quot;Sonarr&quot;,&quot;type&quot;:&quot;Sonarr&quot;,&quot;name&quot;:&quot;My Sonarr&quot;,&quot;localUrl&quot;:&quot;http://10.0.2.2:8989&quot;,&quot;apiKey&quot;:&quot;SECRETKEY123&quot;}]</string>',"com.wellsey.rudder","services")
+    for p in ids.values():
+        if p!=P: put('<boolean name="on" value="false" />',p,"opening"); sh(f"monkey -p {p} -c android.intent.category.LAUNCHER 1"); time.sleep(3)
+    sh("input keyevent 3"); dead=[p for p in ids.values() if p!=P and not sh("pidof "+p).strip()]; R("not running after first open:",dead)
+    R("rudder locked its list:", "locked" in pref("com.wellsey.rudder","services"), "plain left:", "SECRETKEY" in pref("com.wellsey.rudder","services"))
+def guard():
+    for p in ("com.wellsey.natter","com.wellsey001.snippy"): R("shell asking",p,":",subprocess.run(f"adb shell 'su 2000 content call --uri content://{p}.suite --method crashes' 2>&1",shell=True,capture_output=True,text=True).stdout.strip()[:160].replace(chr(10)," "))
+def backup():
+    ko(); waitfor("My apps"); tap2("Toolbox"); shot(1); ko("backup"); waitfor("Server address",8)
+    for lab,val in (("Server address","10.0.2.2"),("Shared folder","backups/phone"),("Username","tester"),("Password","pw12345"),("Backup passphrase","correcthorse")):
+        if not tap(lab,tries=3): down(); tap(lab,tries=3)
+        sh(f"input text {val}"); sh("input keyevent 111"); time.sleep(1)
+    down(); tap2("Connect"); R("connected:",waitfor("Back up now",20)); R(texts()[:12]) if not has("Back up now") else None
+    tap2("Back up now"); ok=waitfor("Saved ",60); R("backup:",[a for a in texts() if "Saved" in a or "reach" in a]); shot(2)
+    R("on server:",subprocess.run("sudo find /srv/backups -type f -printf '%P %s\\n'; sudo grep -rl SECRETKEY123 /srv/backups | wc -l",shell=True,capture_output=True,text=True).stdout.strip())
+def restore():
+    sh("pm clear com.wellsey.rudder"); put('<boolean name="on" value="true" />',"com.wellsey.sundial","opening"); sh("am force-stop com.wellsey.sundial"); sh("pm clear com.wellsey.pockettool"); sh("pm uninstall com.wellsey.folio")
+    subprocess.run("adb install -g Folio-For-Android.apk",shell=True,capture_output=True)
+    R("before restore, rudder services:", "locked" in pref("com.wellsey.rudder","services"))
+    ko("backup"); down(); tap2("Open"); ok=waitfor("Put back",40); shot(3); tap2("Put back",last=True); waitfor("Put back ",5); 
+    for _ in range(40):
+        if has("Put back Ad") or has("Nothing was") or has("Not done"): break
+        time.sleep(3)
+    R("restore:",[a for a in texts() if "Put back " in a or "Not done" in a or "damaged" in a]); shot(4)
+    for p in ("com.wellsey.rudder","com.wellsey.sundial","com.wellsey.folio","com.wellsey.pockettool"): sh(f"monkey -p {p} -c android.intent.category.LAUNCHER 1"); time.sleep(6)
+    R("rudder after:", "locked" in pref("com.wellsey.rudder","services"), "plain left:", "SECRETKEY" in pref("com.wellsey.rudder","services"),"| sundial animation back off:",'value="false"' in pref("com.wellsey.sundial","opening"),"| folio off:",'value="false"' in pref("com.wellsey.folio","opening"),"| pocket off:",'value="false"' in pref("com.wellsey.pockettool","opening"))
+    sh("am start -n com.wellsey.rudder/.MainActivity"); time.sleep(5); R("rudder shows:",[a for a in texts() if "onarr" in a][:3]); shot(5)
+def search():
+    ko("search"); time.sleep(2); sh("input text zebra"); time.sleep(12); R("search:",texts()); shot(6)
+    sh("input keyevent 111"); 
+    if tap("Zebra lunch with Maisie",tries=2): time.sleep(5); R("opened:",sh("dumpsys activity activities | grep -m1 topResumedActivity").strip()[-70:])
+def look():
+    ko("look"); tap2("Dark"); tap2("Violet"); time.sleep(6); shot(7); ms=[]
+    for i,p in enumerate(("com.wellsey.burrow","com.wellsey.natter","com.wellsey.sundial","com.wellsey.stillon","com.wellsey.bants","com.wellsey.deadletter")):
+        sh(f"monkey -p {p} -c android.intent.category.LAUNCHER 1"); time.sleep(6); shot(8+i)
+def crash():
+    sh("am start -n com.wellsey.folio/.MainActivity"); time.sleep(3); sh("am crash com.wellsey.folio"); time.sleep(3); ko("problems"); time.sleep(6); R("problems:",texts()[:14]); shot(14)
+def gig():
+    d=(datetime.date.today()+datetime.timedelta(days=40)).isoformat(); s=int((time.time()+5*86400)*1000)
+    sh(f"am start -a android.intent.action.VIEW -c android.intent.category.BROWSABLE -d 'sundial://add?title=The%20Beths\\&date={d}\\&time=19:30\\&where=Tramshed\\&sale={s}'"); time.sleep(5); R("gig:",texts()); shot(15); tap2("Add"); time.sleep(2)
+    R("calendar now:",re.findall(r"title=([^\r\n]*)",sh("content query --uri content://com.android.calendar/events --projection title"))); 
+def call():
+    sh("cmd role add-role-holder android.app.role.DIALER com.wellsey.natter"); put('<boolean name="show_plans" value="true" />',"com.wellsey.natter","settings"); sh("am force-stop com.wellsey.natter"); sh("am broadcast -n com.wellsey.natter/.data.BirthdayReceiver -a com.wellsey.natter.BIRTHDAYS"); time.sleep(6)
+    R("birthday:",re.findall(r"android\.title=String \((It[^)]*)\)",sh("dumpsys notification --noredact")))
+    subprocess.run("adb emu gsm call 07700900123",shell=True,capture_output=True); time.sleep(8); R("ringing:",texts()[:10]); shot(16); subprocess.run("adb emu gsm cancel 07700900123",shell=True,capture_output=True)
+def share():
+    m=re.search(r"_id=(\d+), _display_name=zebra-beach",sh("content query --uri content://media/external/images/media --projection _id:_display_name"))
+    if not m: R("photo not indexed"); return
+    u=f"content://media/external/images/media/{m[1]}"
+    for k,(p,a) in enumerate((("com.tinto.photoeditor",".MainActivity"),("com.wellsey001.snippy",".MainActivity"),("com.wellsey.bants",".ShareActivity"))):
+        sh(f"am force-stop {p}"); R(sh(f"am start -n {p}/{a} -a android.intent.action.SEND -t image/jpeg --eu android.intent.extra.STREAM {u} --grant-read-uri-permission 2>&1").strip()[-90:]); time.sleep(14); shot(17+k)
+    sh("am start -n com.wellsey.glimpse/.MainActivity -a android.intent.action.VIEW -t image/jpeg -d "+u); time.sleep(3)
+for f in (setup,guard,backup,restore,search,look,crash,gig,call,share): step(f)
+print("CRASH",sh("logcat -d -b crash")[-3500:])
