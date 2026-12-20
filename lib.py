@@ -1,6 +1,7 @@
 import subprocess,re,time
 from html import unescape
-def sh(c,t=60): return subprocess.run("adb shell "+c if not c.startswith("adb") else c,shell=True,capture_output=True,text=True,timeout=t).stdout
+def sh(c,t=60):
+    r=subprocess.run(["adb","shell",c] if not c.startswith("adb") else c,shell=c.startswith("adb"),capture_output=True,text=True,timeout=t,errors="replace"); return r.stdout
 n=0
 def shot(name):
     subprocess.run(f"adb exec-out screencap -p > x.png && python3 -c \"from PIL import Image;i=Image.open('x.png').convert('RGB');i.resize((400,400*i.height//i.width)).save('s{name}.jpg',quality=70)\"",shell=True)

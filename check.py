@@ -30,7 +30,7 @@ def setup():
     # things to find
     subprocess.run("""python3 -c "from PIL import Image;Image.new('RGB',(800,600),(200,90,40)).save('zebra-beach.jpg')"; adb push zebra-beach.jpg /sdcard/Pictures/zebra-beach.jpg; echo hi > zebra-notes.txt; adb push zebra-notes.txt /sdcard/Download/zebra-notes.txt""",shell=True,capture_output=True)
     sh("content call --uri content://media --method scan_volume --arg external_primary"); 
-    sh("content insert --uri content://com.android.calendar/calendars?caller_is_syncadapter=true\\&account_name=me\\&account_type=LOCAL --bind account_name:s:me --bind account_type:s:LOCAL --bind name:s:Mine --bind calendar_displayName:s:Mine --bind calendar_access_level:i:700 --bind ownerAccount:s:me --bind visible:i:1 --bind sync_events:i:1")
+    sh("content insert --uri 'content://com.android.calendar/calendars?caller_is_syncadapter=true&account_name=me&account_type=LOCAL' --bind account_name:s:me --bind account_type:s:LOCAL --bind name:s:Mine --bind calendar_displayName:s:Mine --bind calendar_access_level:i:700 --bind ownerAccount:s:me --bind visible:i:1 --bind sync_events:i:1")
     t=int((time.time()+86400)*1000)
     sh(f"content insert --uri content://com.android.calendar/events --bind calendar_id:i:1 --bind title:s:'Zebra lunch with Maisie' --bind dtstart:l:{t} --bind dtend:l:{t+3600000} --bind eventTimezone:s:UTC")
     sh("content insert --uri content://com.android.contacts/raw_contacts --bind account_type:n: --bind account_name:n:")
@@ -44,12 +44,12 @@ def setup():
     sh("input keyevent 3"); dead=[p for p in ids.values() if p!=P and p not in WEB and not sh("pidof "+p).strip()]; R("not running after first open:",dead)
     R("rudder locked its list:", "locked" in pref("com.wellsey.rudder","services"), "plain left:", "SECRETKEY" in pref("com.wellsey.rudder","services"))
 def guard():
-    for p in ("com.wellsey.natter","com.wellsey001.snippy"): R("shell asking",p,":",subprocess.run(f"adb shell 'su 2000 content call --uri content://{p}.suite --method crashes' 2>&1",shell=True,capture_output=True,text=True).stdout.strip()[:160].replace(chr(10)," "))
+    for p in ("com.wellsey.natter","com.wellsey001.snippy"): R("shell asking",p,":",sh(f"su 2000 content call --uri content://{p}.suite --method crashes 2>&1").strip()[:160].replace(chr(10)," "))
 def backup():
     ko(); waitfor("My apps"); tap2("Toolbox"); shot(1); ko("backup"); waitfor("Server address",8)
     for lab,val in (("Server address","10.0.2.2"),("Shared folder","backups/phone"),("Username","tester"),("Password","pw12345"),("Backup passphrase","correcthorse")):
         if not tap(lab,tries=3): down(); tap(lab,tries=3)
-        sh(f"input text {val}"); sh("input keyevent 111"); time.sleep(1)
+        sh(f"input text {val}"); sh("input keyevent 4"); time.sleep(1.5)
     down(); tap2("Connect"); R("connected:",waitfor("Back up now",20)); R(texts()[:12]) if not has("Back up now") else None
     tap2("Back up now"); ok=waitfor("Saved ",60); R("backup:",[a for a in texts() if "Saved" in a or "reach" in a]); shot(2)
     R("on server:",subprocess.run("sudo find /srv/backups -type f -printf '%P %s\\n'; sudo grep -rl SECRETKEY123 /srv/backups | wc -l",shell=True,capture_output=True,text=True).stdout.strip())
@@ -67,7 +67,7 @@ def restore():
     sh("am start -n com.wellsey.rudder/.MainActivity"); time.sleep(5); R("rudder shows:",[a for a in texts() if "onarr" in a][:3]); shot(5)
 def search():
     ko("search"); time.sleep(2); sh("input text zebra"); time.sleep(12); R("search:",texts()); shot(6)
-    sh("input keyevent 111"); 
+    sh("input keyevent 4"); time.sleep(1)
     if tap("Zebra lunch with Maisie",tries=2): time.sleep(5); R("opened:",sh("dumpsys activity activities | grep -m1 topResumedActivity").strip()[-70:])
 def look():
     ko("look"); tap2("Dark"); tap2("Violet"); time.sleep(6); shot(7); ms=[]
@@ -77,20 +77,23 @@ def crash():
     sh("am start -n com.wellsey.folio/.MainActivity"); time.sleep(3); sh("am crash com.wellsey.folio"); time.sleep(3); ko("problems"); time.sleep(6); R("problems:",texts()[:14]); shot(14)
 def gig():
     d=(datetime.date.today()+datetime.timedelta(days=40)).isoformat(); s=int((time.time()+5*86400)*1000)
-    sh(f"am start -a android.intent.action.VIEW -c android.intent.category.BROWSABLE -d 'sundial://add?title=The%20Beths\\&date={d}\\&time=19:30\\&where=Tramshed\\&sale={s}'"); time.sleep(5); R("gig:",texts()); shot(15); tap2("Add"); time.sleep(2)
+    sh(f"am start -a android.intent.action.VIEW -c android.intent.category.BROWSABLE -d 'sundial://add?title=The%20Beths&date={d}&time=19:30&where=Tramshed&sale={s}'"); time.sleep(5); R("gig:",texts()); shot(15); tap2("Add"); time.sleep(2)
     R("calendar now:",re.findall(r"title=([^\r\n]*)",sh("content query --uri content://com.android.calendar/events --projection title"))); 
 def call():
     sh("cmd role add-role-holder android.app.role.DIALER com.wellsey.natter"); put('<boolean name="show_plans" value="true" />',"com.wellsey.natter","settings"); sh("am force-stop com.wellsey.natter"); sh("am broadcast -n com.wellsey.natter/.data.BirthdayReceiver -a com.wellsey.natter.BIRTHDAYS"); time.sleep(6)
     R("birthday:",re.findall(r"android\.title=String \((It[^)]*)\)",sh("dumpsys notification --noredact")))
     subprocess.run("adb emu gsm call 07700900123",shell=True,capture_output=True); time.sleep(8); R("ringing:",texts()[:10]); shot(16); subprocess.run("adb emu gsm cancel 07700900123",shell=True,capture_output=True)
+def hold(x,y): sh(f"input swipe {x} {y} {x} {y} 900"); time.sleep(2)
 def share():
-    m=re.search(r"_id=(\d+), _display_name=zebra-beach",sh("content query --uri content://media/external/images/media --projection _id:_display_name"))
-    if not m: R("photo not indexed"); return
-    u=f"content://media/external/images/media/{m[1]}"
-    for k,(p,a) in enumerate((("com.wellsey.bants",".ShareActivity"),("com.wellsey001.snippy",".MainActivity"),("com.tinto.photoeditor",".MainActivity"))):
-        sh(f"am force-stop {p}"); R(sh(f"am start -n {p}/{a} -a android.intent.action.SEND -t image/jpeg --eu android.intent.extra.STREAM {u} --grant-read-uri-permission 2>&1").strip()[-90:]); time.sleep(14); shot(17+k)
-    sh("am start -n com.wellsey.glimpse/.MainActivity -a android.intent.action.VIEW -t image/jpeg -d "+u); time.sleep(3)
-for f in (setup,guard,backup,restore,search,look,crash,gig,call): step(f)
+    # through Glimpse, the way you'd do it
+    for k,item in enumerate(("Make a video in Snippy","Edit in Tinto")):
+        sh("am force-stop com.wellsey.glimpse"); sh("monkey -p com.wellsey.glimpse -c android.intent.category.LAUNCHER 1"); time.sleep(9)
+        hold(150,620); R("glimpse:",texts()[:8]); tap2("More",tries=2); R("menu:",texts()[:12]); shot(17+k); tap2(item,tries=2); time.sleep(16); R(item,sh("dumpsys activity activities | grep -m1 topResumedActivity").strip()[-60:],texts()[:10]); shot(19+k)
+def burrow():
+    sh("am force-stop com.wellsey.burrow"); sh("monkey -p com.wellsey.burrow -c android.intent.category.LAUNCHER 1"); time.sleep(6); tap2("Pictures"); m=[q for q in nodes() if q[0]=="zebra-beach.jpg"]
+    if not m: R("burrow list:",texts()); return
+    hold(m[0][1],m[0][2]); tap2("More"); R("burrow menu:",texts()); shot(21)
+for f in (setup,guard,backup,restore,search,look,crash,gig,call,burrow): step(f)
 print("CRASH",sh("logcat -d -b crash")[-3500:])
 step(share)
 print("CRASH",sh("logcat -d -b crash")[-3500:])
