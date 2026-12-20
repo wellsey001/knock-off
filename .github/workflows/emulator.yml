@@ -6,8 +6,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with: { pattern: "apk-*", merge-multiple: true, run-id: 50575193753, github-token: "${{ github.token }}" }
+      - run: gh release download -R wellsey001/knock-off -p KnockOff.apk && mv KnockOff.apk knock-off.apk
+        env: { GH_TOKEN: "${{ github.token }}" }
       - run: |
           pip install pillow --break-system-packages -q; sudo apt-get update -q >/dev/null; sudo apt-get install -y -q samba smbclient >/dev/null; ls *.apk | wc -l
           sudo mkdir -p /srv/backups; sudo useradd -M tester; sudo chown tester /srv/backups; printf 'pw12345\npw12345\n' | sudo smbpasswd -s -a tester
