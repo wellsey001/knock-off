@@ -20,6 +20,7 @@ def pref(pkg,name): return sh(f"cat /data/data/{pkg}/shared_prefs/{name}.xml 2>/
 def ko(tool=None): sh(f"am start -n {P}/.MainActivity"+(f" --es tool {tool}" if tool else "")); time.sleep(4); calm()
 sh("settings put global hide_error_dialogs 1"); sh("adb root"); time.sleep(5)
 ids=dict(zip(["Adios","are-we-still-on","Burrow","dead-letter","Folio-For-Android","Glimpse","Natter","Rudder","bants-android","Sundial","PocketTool","knock-off","snippy","Tinto---Photo-Image-Editor"],["com.wellsey."+x for x in "adios stillon burrow deadletter folio glimpse natter rudder bants sundial pockettool knockoff".split()]+["com.wellsey001.snippy","com.tinto.photoeditor"]))
+WEB=("com.wellsey.pockettool","com.tinto.photoeditor","com.wellsey001.snippy")
 def setup():
     for r,p in ids.items():
         x=subprocess.run(f"adb install -g {r}.apk",shell=True,capture_output=True,text=True)
@@ -39,8 +40,8 @@ def setup():
     R("seeded", "events",sh("content query --uri content://com.android.calendar/events --projection title").strip()[-60:],"| sms",sh("content query --uri content://sms --projection body").strip()[-50:],"| contact data",len(sh("content query --uri content://com.android.contacts/data --projection data1").splitlines()))
     put('<string name="list">[{&quot;id&quot;:&quot;a1&quot;,&quot;kind&quot;:&quot;Sonarr&quot;,&quot;type&quot;:&quot;Sonarr&quot;,&quot;name&quot;:&quot;My Sonarr&quot;,&quot;localUrl&quot;:&quot;http://10.0.2.2:8989&quot;,&quot;apiKey&quot;:&quot;SECRETKEY123&quot;}]</string>',"com.wellsey.rudder","services")
     for p in ids.values():
-        if p!=P: put('<boolean name="on" value="false" />',p,"opening"); sh(f"monkey -p {p} -c android.intent.category.LAUNCHER 1"); time.sleep(3)
-    sh("input keyevent 3"); dead=[p for p in ids.values() if p!=P and not sh("pidof "+p).strip()]; R("not running after first open:",dead)
+        if p!=P and p not in WEB: put('<boolean name="on" value="false" />',p,"opening"); sh(f"monkey -p {p} -c android.intent.category.LAUNCHER 1"); time.sleep(3)
+    sh("input keyevent 3"); dead=[p for p in ids.values() if p!=P and p not in WEB and not sh("pidof "+p).strip()]; R("not running after first open:",dead)
     R("rudder locked its list:", "locked" in pref("com.wellsey.rudder","services"), "plain left:", "SECRETKEY" in pref("com.wellsey.rudder","services"))
 def guard():
     for p in ("com.wellsey.natter","com.wellsey001.snippy"): R("shell asking",p,":",subprocess.run(f"adb shell 'su 2000 content call --uri content://{p}.suite --method crashes' 2>&1",shell=True,capture_output=True,text=True).stdout.strip()[:160].replace(chr(10)," "))
@@ -53,7 +54,7 @@ def backup():
     tap2("Back up now"); ok=waitfor("Saved ",60); R("backup:",[a for a in texts() if "Saved" in a or "reach" in a]); shot(2)
     R("on server:",subprocess.run("sudo find /srv/backups -type f -printf '%P %s\\n'; sudo grep -rl SECRETKEY123 /srv/backups | wc -l",shell=True,capture_output=True,text=True).stdout.strip())
 def restore():
-    sh("pm clear com.wellsey.rudder"); put('<boolean name="on" value="true" />',"com.wellsey.sundial","opening"); sh("am force-stop com.wellsey.sundial"); sh("pm clear com.wellsey.pockettool"); sh("pm uninstall com.wellsey.folio")
+    sh("pm clear com.wellsey.rudder"); put('<boolean name="on" value="true" />',"com.wellsey.sundial","opening"); sh("am force-stop com.wellsey.sundial"); sh("pm uninstall com.wellsey.folio")
     subprocess.run("adb install -g Folio-For-Android.apk",shell=True,capture_output=True)
     R("before restore, rudder services:", "locked" in pref("com.wellsey.rudder","services"))
     ko("backup"); down(); tap2("Open"); ok=waitfor("Put back",40); shot(3); tap2("Put back",last=True); waitfor("Put back ",5); 
@@ -61,8 +62,8 @@ def restore():
         if has("Put back Ad") or has("Nothing was") or has("Not done"): break
         time.sleep(3)
     R("restore:",[a for a in texts() if "Put back " in a or "Not done" in a or "damaged" in a]); shot(4)
-    for p in ("com.wellsey.rudder","com.wellsey.sundial","com.wellsey.folio","com.wellsey.pockettool"): sh(f"monkey -p {p} -c android.intent.category.LAUNCHER 1"); time.sleep(6)
-    R("rudder after:", "locked" in pref("com.wellsey.rudder","services"), "plain left:", "SECRETKEY" in pref("com.wellsey.rudder","services"),"| sundial animation back off:",'value="false"' in pref("com.wellsey.sundial","opening"),"| folio off:",'value="false"' in pref("com.wellsey.folio","opening"),"| pocket off:",'value="false"' in pref("com.wellsey.pockettool","opening"))
+    for p in ("com.wellsey.rudder","com.wellsey.sundial","com.wellsey.folio"): sh(f"monkey -p {p} -c android.intent.category.LAUNCHER 1"); time.sleep(6)
+    R("rudder after:", "locked" in pref("com.wellsey.rudder","services"), "plain left:", "SECRETKEY" in pref("com.wellsey.rudder","services"),"| sundial animation back off:",'value="false"' in pref("com.wellsey.sundial","opening"),"| folio off:",'value="false"' in pref("com.wellsey.folio","opening"))
     sh("am start -n com.wellsey.rudder/.MainActivity"); time.sleep(5); R("rudder shows:",[a for a in texts() if "onarr" in a][:3]); shot(5)
 def search():
     ko("search"); time.sleep(2); sh("input text zebra"); time.sleep(12); R("search:",texts()); shot(6)
@@ -86,8 +87,10 @@ def share():
     m=re.search(r"_id=(\d+), _display_name=zebra-beach",sh("content query --uri content://media/external/images/media --projection _id:_display_name"))
     if not m: R("photo not indexed"); return
     u=f"content://media/external/images/media/{m[1]}"
-    for k,(p,a) in enumerate((("com.tinto.photoeditor",".MainActivity"),("com.wellsey001.snippy",".MainActivity"),("com.wellsey.bants",".ShareActivity"))):
+    for k,(p,a) in enumerate((("com.wellsey.bants",".ShareActivity"),("com.wellsey001.snippy",".MainActivity"),("com.tinto.photoeditor",".MainActivity"))):
         sh(f"am force-stop {p}"); R(sh(f"am start -n {p}/{a} -a android.intent.action.SEND -t image/jpeg --eu android.intent.extra.STREAM {u} --grant-read-uri-permission 2>&1").strip()[-90:]); time.sleep(14); shot(17+k)
     sh("am start -n com.wellsey.glimpse/.MainActivity -a android.intent.action.VIEW -t image/jpeg -d "+u); time.sleep(3)
-for f in (setup,guard,backup,restore,search,look,crash,gig,call,share): step(f)
+for f in (setup,guard,backup,restore,search,look,crash,gig,call): step(f)
+print("CRASH",sh("logcat -d -b crash")[-3500:])
+step(share)
 print("CRASH",sh("logcat -d -b crash")[-3500:])
