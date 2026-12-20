@@ -48,6 +48,18 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
+    packaging {
+        resources {
+            // Duplicate licence and Java-module files from the file sharing library
+            excludes += setOf(
+                "META-INF/DEPENDENCIES",
+                "META-INF/LICENSE*",
+                "META-INF/NOTICE*",
+                "META-INF/versions/9/OSGI-INF/MANIFEST.MF",
+                "META-INF/versions/9/module-info.class",
+            )
+        }
+    }
     buildFeatures {
         compose = true
     }
@@ -73,6 +85,9 @@ dependencies {
 
     // Background check for new versions
     implementation("androidx.work:work-runtime-ktx:2.10.0")
+
+    // Backups to a shared folder on your server
+    implementation("com.hierynomus:smbj:0.14.0")
 
     // Icons for apps you haven't installed yet
     implementation("io.coil-kt:coil-compose:2.7.0")

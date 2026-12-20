@@ -6,6 +6,8 @@ import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.font.Font
@@ -60,8 +62,13 @@ private val dark = darkColorScheme(
 )
 
 @Composable
-fun KnockOffTheme(content: @Composable () -> Unit) =
-    MaterialTheme(colorScheme = if (isSystemInDarkTheme()) dark else light, typography = type, content = content)
+fun KnockOffTheme(content: @Composable () -> Unit) {
+    val night = isSystemInDarkTheme()
+    val accent by Look.accent.collectAsState()
+    val base = if (night) dark else light
+    val scheme = if (accent == 0) base else Color(Suite.tuned(accent, night)).let { base.copy(primary = it, onPrimary = if (night) Ink else Color.White) }
+    MaterialTheme(colorScheme = scheme, typography = type, content = content)
+}
 
 /** A card's background, and a shade that reads clearly on it. */
 data class Accent(val back: Color, val text: Color)

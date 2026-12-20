@@ -33,5 +33,11 @@
         </activity>
 
         <receiver android:name=".InstallReceiver" android:exported="false" />
+        <!-- The link with Knock-Off: backups, the shared look, search and crash reports. It checks the caller is Knock-Off. -->
+        <provider
+            android:name="com.wellsey.knockoff.Suite"
+            android:authorities="com.wellsey.knockoff.suite"
+            android:exported="true"
+            android:initOrder="1000" />
     </application>
 </manifest>

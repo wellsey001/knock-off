@@ -70,7 +70,7 @@ object Installer {
         }
 
     /** Looks inside the APK before installing. Returns its package name, or throws with the reason it can't go on. */
-    suspend fun check(ctx: Context, app: StoreApp, file: File): String = withContext(Dispatchers.IO) {
+    suspend fun check(ctx: Context, app: StoreApp, file: File, goingBack: Boolean = false): String = withContext(Dispatchers.IO) {
         val pm = ctx.packageManager
         val apk = pm.getPackageArchiveInfo(file.path, PackageManager.GET_SIGNING_CERTIFICATES)
             ?: throw ShopException("This APK is damaged, or needs a newer version of Android.")
@@ -91,7 +91,7 @@ object Installer {
                         "You'd have to uninstall it first, which deletes its data.",
                 )
             }
-            if (apk.longVersionCode < installed.longVersionCode) {
+            if (!goingBack && apk.longVersionCode < installed.longVersionCode) {
                 throw ShopException("This is older than the version on your phone. Android needs you to uninstall ${app.name} first, which deletes its data.")
             }
         }
@@ -101,8 +101,35 @@ object Installer {
     private fun signers(info: PackageInfo): Set<String> =
         info.signingInfo?.apkContentsSigners?.map { it.toCharsString() }?.toSet().orEmpty()
 
+    /** True if an APK has the part that lets Knock-Off put its data back. */
+    fun hasLink(ctx: Context, file: File): Boolean {
+        val apk = ctx.packageManager.getPackageArchiveInfo(file.path, PackageManager.GET_PROVIDERS) ?: return false
+        return apk.providers?.any { it.authority == "${apk.packageName}.suite" } == true
+    }
+
+    /** True if Knock-Off installed the app itself, so Android may let it update without asking. */
+    fun isOurs(ctx: Context, pkg: String): Boolean =
+        runCatching { ctx.packageManager.getInstallSourceInfo(pkg).installingPackageName == ctx.packageName }.getOrDefault(false)
+
+    /** Removes an app, through Android's own "Do you want to uninstall?" screen. Null when it worked. */
+    suspend fun uninstall(ctx: Context, pkg: String, onConfirm: (Intent) -> Unit): String? {
+        val id = -(System.nanoTime().toInt() and 0x3FFFFFFF) - 2
+        val result = CompletableDeferred<String?>()
+        waiting[id] = Waiting(result, onConfirm)
+        val reply = PendingIntent.getBroadcast(
+            ctx, id, Intent(ctx, InstallReceiver::class.java).putExtra(REMOVING, id),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE,
+        )
+        ctx.packageManager.packageInstaller.uninstall(pkg, reply.intentSender)
+        val outcome = withTimeoutOrNull(5 * 60 * 1000L) { result.await() ?: "" }
+        waiting.remove(id)
+        return (outcome ?: "Android didn't finish removing it. Try again.").ifEmpty { null }
+    }
+
+    private const val REMOVING = "com.wellsey.knockoff.REMOVING"
+
     /** Installs [file]. Returns null when it worked, or what went wrong. [onConfirm] gets Android's own "Update this app?" screen. */
-    suspend fun install(ctx: Context, packageName: String, file: File, onConfirm: (Intent) -> Unit): String? {
+    suspend fun install(ctx: Context, packageName: String, file: File, quiet: Boolean = false, onConfirm: (Intent) -> Unit): String? {
         val installer = ctx.packageManager.packageInstaller
         val result = CompletableDeferred<String?>()
         val id = withContext(Dispatchers.IO) {
@@ -113,7 +140,8 @@ object Installer {
                 setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
             }
             val id = installer.createSession(params)
-            waiting[id] = Waiting(result, onConfirm)
+            // Overnight there's nobody to say yes, so stop there
+            waiting[id] = Waiting(result) { screen -> onConfirm(screen); if (quiet) result.complete("Android wanted to ask first.") }
             try {
                 installer.openSession(id).use { session ->
                     session.openWrite("base.apk", 0, file.length()).use { out ->
@@ -135,6 +163,7 @@ object Installer {
         }
         val outcome = withTimeoutOrNull(5 * 60 * 1000L) { result.await() ?: "" }
         waiting.remove(id)
+        if (quiet && !outcome.isNullOrEmpty()) runCatching { installer.abandonSession(id) }
         if (outcome == null) {
             runCatching { installer.abandonSession(id) }
             return "Android didn't finish installing it. Try again."
@@ -143,7 +172,8 @@ object Installer {
     }
 
     fun onReply(intent: Intent) {
-        val w = waiting[intent.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, -1)] ?: return
+        val id = if (intent.hasExtra(REMOVING)) intent.getIntExtra(REMOVING, -1) else intent.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, -1)
+        val w = waiting[id] ?: return
         when (intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)) {
             PackageInstaller.STATUS_PENDING_USER_ACTION -> {
                 @Suppress("DEPRECATION")

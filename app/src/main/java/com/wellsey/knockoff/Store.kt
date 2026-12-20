@@ -23,6 +23,7 @@ sealed interface Step {
     data object Queued : Step
     data class Downloading(val progress: Float) : Step
     data object Installing : Step
+    data class Note(val text: String) : Step
     data class Confirm(val intent: Intent) : Step
     data class Failed(val reason: String) : Step
 }
@@ -47,6 +48,10 @@ object Store {
     val checking = MutableStateFlow(false)
     val problem = MutableStateFlow<String?>(null)
     val lastChecked = MutableStateFlow(0L)
+    /** Update and back up overnight, while charging on Wi-Fi. */
+    val nightUpdates = MutableStateFlow(true)
+    val nightBackups = MutableStateFlow(true)
+    val lastNight = MutableStateFlow<String?>(null)
     val notify = MutableStateFlow(true)
     /** The GitHub token, if you've added one. */
     val token = MutableStateFlow<String?>(null)
@@ -60,6 +65,9 @@ object Store {
         ctx = context.applicationContext
         prefs = ctx.getSharedPreferences("store", Context.MODE_PRIVATE)
         notify.value = prefs.getBoolean("notify", true)
+        nightUpdates.value = prefs.getBoolean("nightUpdates", true)
+        nightBackups.value = prefs.getBoolean("nightBackups", true)
+        lastNight.value = prefs.getString("lastNight", null)
         token.value = prefs.getString("token", null)?.takeIf { it.isNotBlank() }
         Catalogue.token = token.value
         Catalogue.cacheDir = java.io.File(ctx.cacheDir, "github")
@@ -171,7 +179,162 @@ object Store {
     }
 
     /** Runs each update in turn. Knock-Off goes last, because updating it closes the app. */
-    fun updateAll() = updates().sortedBy { it.repo == OWN_REPO }.forEach { install(it) }
+    fun updateAll() = updates().filterNot(::held).sortedBy { it.repo == OWN_REPO }.forEach { install(it) }
+
+    /** True if you went back to an older version on purpose, and nothing newer has come out since. */
+    fun held(app: StoreApp): Boolean = prefs.getString("hold:${app.packageName}", null) == app.latest.version
+
+    /** Installs and waits for it to finish. True if the app's on the phone afterwards. */
+    suspend fun installAndWait(app: StoreApp): Boolean {
+        install(app)
+        running[app.repo]?.join()
+        rescan()
+        return app.packageName in installed.value
+    }
+
+    /**
+     * An update nobody's there to see. It only goes ahead if Android doesn't need to ask.
+     * True if it worked.
+     */
+    suspend fun installQuietly(app: StoreApp): Boolean {
+        val pkg = app.packageName ?: return false
+        if (running[app.repo]?.isActive == true || !Installer.isOurs(ctx, pkg) || !ctx.packageManager.canRequestPackageInstalls()) return false
+        return installing.withLock {
+            var asked = false
+            val error = try {
+                val file = Installer.download(ctx, app, app.latest) {}
+                try {
+                    Installer.check(ctx, app, file)
+                    Installer.install(ctx, pkg, file, quiet = true) { asked = true }
+                } finally {
+                    file.delete()
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                e.message ?: "failed"
+            }
+            if (error == null && !asked) remember(pkg, app.latest.version)
+            rescan()
+            error == null && !asked
+        }
+    }
+
+    /** Something to decide before going back a version. Answer it to carry on or stop. */
+    class Question(val title: String, val text: String, val yes: String, val answer: kotlinx.coroutines.CompletableDeferred<Boolean>)
+
+    val question = MutableStateFlow<Question?>(null)
+
+    private fun stash(pkg: String) = java.io.File(ctx.noBackupFilesDir, "going-back/$pkg.zip")
+
+    /**
+     * Swaps an app for an older version and keeps its data. Android won't install an older version over a
+     * newer one, so this saves the data, removes the app, installs the old one and puts the data back.
+     */
+    fun goBack(app: StoreApp, release: Release) {
+        val pkg = app.packageName ?: return
+        if (running[app.repo]?.isActive == true) return
+        step(app, Step.Queued)
+        running[app.repo] = scope.launch {
+            try {
+                installing.withLock {
+                    // Fetched and checked first, so you're never left with nothing to install
+                    step(app, Step.Downloading(0f))
+                    val file = Installer.download(ctx, app, release) { step(app, Step.Downloading(it)) }
+                    try {
+                        Installer.check(ctx, app, file, goingBack = true)
+                        val linked = Link.has(ctx, pkg)
+                        val takesItBack = Installer.hasLink(ctx, file)
+                        val keep = stash(pkg)
+                        if (linked) {
+                            step(app, Step.Note("Saving its data"))
+                            withContext(Dispatchers.IO) {
+                                keep.parentFile?.mkdirs()
+                                try {
+                                    Link.save(ctx, pkg, keep)
+                                } catch (e: Exception) {
+                                    keep.delete()
+                                    throw ShopException("Couldn't save ${app.name}'s data, so nothing was changed. Open ${app.name} once, then try again.")
+                                }
+                            }
+                        }
+                        val text = when {
+                            linked && takesItBack -> "${app.name}'s data is saved. Android will ask you to remove the app, then to install ${release.version}. Its data goes back straight after. You'll need to allow its permissions again."
+                            linked -> "${release.version} is from before Knock-Off could put data back, so ${app.name} will open empty. Its data is saved, and goes back when you next update it."
+                            else -> "This copy of ${app.name} is from before Knock-Off could save data, so going back deletes its data for good. Updating it first lets Knock-Off save it."
+                        }
+                        val q = Question("Go back to ${release.version}?", text, if (linked) "Go back" else "Delete its data and go back", kotlinx.coroutines.CompletableDeferred())
+                        question.value = q
+                        val yes = try { q.answer.await() } finally { question.value = null }
+                        if (!yes) {
+                            keep.delete()
+                            clear(app)
+                            return@withLock
+                        }
+                        step(app, Step.Note("Removing ${installed.value[pkg].orEmpty()}"))
+                        val removed = Installer.uninstall(ctx, pkg) { screen -> step(app, Step.Confirm(screen)); confirm.value = screen }
+                        if (removed != null) {
+                            keep.delete()
+                            if (removed == "Cancelled.") clear(app) else step(app, Step.Failed(removed))
+                            return@withLock
+                        }
+                        prefs.edit().putString("hold:$pkg", app.latest.version).apply()
+                        step(app, Step.Installing)
+                        val error = Installer.install(ctx, pkg, file) { screen -> step(app, Step.Confirm(screen)); confirm.value = screen }
+                        if (error != null) {
+                            step(app, Step.Failed(if (linked) "It wasn't installed. ${app.name}'s data is still saved, and goes back when you install it." else error))
+                            return@withLock
+                        }
+                        remember(pkg, release.version)
+                        clear(app)
+                    } finally {
+                        file.delete()
+                    }
+                }
+            } catch (e: CancellationException) {
+                clear(app)
+                throw e
+            } catch (e: ShopException) {
+                step(app, Step.Failed(e.message.orEmpty()))
+            } catch (e: IOException) {
+                step(app, Step.Failed("The download failed. Check your connection and free space, then try again."))
+            } catch (e: Exception) {
+                step(app, Step.Failed("That didn't work. ${e.message.orEmpty()}".trim()))
+            }
+            rescan()
+            returnData()
+        }
+    }
+
+    private val returning = Mutex()
+
+    /** Puts back data saved while going back a version, as soon as there's an app that can take it. */
+    suspend fun returnData() {
+        if (!returning.tryLock()) return
+        try {
+            for (app in apps.value) {
+                val pkg = app.packageName ?: continue
+                val file = stash(pkg)
+                // Only into a fresh install: if the app was never removed, its own data is newer
+                if (!file.exists() || pkg !in installed.value || steps.value[app.repo] is Step.Confirm || !Link.has(ctx, pkg)) continue
+                val fresh = runCatching { ctx.packageManager.getPackageInfo(pkg, 0).firstInstallTime > file.lastModified() }.getOrDefault(false)
+                if (!fresh) {
+                    if (running[app.repo]?.isActive != true) file.delete()
+                    continue
+                }
+                step(app, Step.Note("Putting its data back"))
+                try {
+                    Link.putBack(ctx, pkg, file)
+                    file.delete()
+                    clear(app)
+                } catch (e: Exception) {
+                    step(app, Step.Failed("Its data is saved but couldn't be put back yet. Open ${app.name} once, then come back here."))
+                }
+            }
+        } finally {
+            returning.unlock()
+        }
+    }
 
     fun install(app: StoreApp, release: Release = app.latest) {
         if (running[app.repo]?.isActive == true) return
@@ -207,6 +370,9 @@ object Store {
                 step(app, Step.Failed("Android couldn't install it. ${e.message.orEmpty()}".trim()))
             }
             rescan()
+            if (release == app.latest && app.packageName in installed.value) prefs.edit().remove("hold:${app.packageName}").apply()
+            returnData()
+            Look.push()
         }
     }
 
@@ -235,11 +401,24 @@ object Store {
         prefs.edit().putBoolean("notify", on).apply()
     }
 
+    fun setNight(updates: Boolean = nightUpdates.value, backups: Boolean = nightBackups.value) {
+        nightUpdates.value = updates
+        nightBackups.value = backups
+        prefs.edit().putBoolean("nightUpdates", updates).putBoolean("nightBackups", backups).apply()
+    }
+
+    fun nightDone(text: String) {
+        lastNight.value = text
+        prefs.edit().putString("lastNight", text).putLong("nightAt", System.currentTimeMillis()).commit()
+    }
+
+    fun nightAt(): Long = prefs.getLong("nightAt", 0)
+
     /** Updates you haven't been told about yet. Each version is only announced once. */
     fun unannounced(): List<StoreApp> {
         val told = prefs.getStringSet("told", emptySet()).orEmpty()
         val now = updates()
         prefs.edit().putStringSet("told", now.map { "${it.repo} ${it.latest.version}" }.toSet()).apply()
-        return now.filter { "${it.repo} ${it.latest.version}" !in told }
+        return now.filter { "${it.repo} ${it.latest.version}" !in told && !held(it) }
     }
 }

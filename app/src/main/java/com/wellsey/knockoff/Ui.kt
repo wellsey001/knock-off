@@ -106,6 +106,7 @@ private enum class Tab(val label: String, val icon: Int) {
     UPDATES("Updates", R.drawable.ic_tab_updates),
     MINE("My apps", R.drawable.ic_tab_mine),
     MORE("Get more", R.drawable.ic_tab_more),
+    TOOLS("Toolbox", R.drawable.ic_tab_tools),
 }
 
 /** Runs an install, asking for Android's one-off permission first if it's needed. */
@@ -135,20 +136,34 @@ fun KnockOffUi() {
 
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         val app = apps.firstOrNull { it.repo == openRepo }
-        if (app != null) {
+        val tool by Tools.open.collectAsStateWithLifecycle()
+        if (tool != null) {
+            BackHandler { Tools.open.value = null }
+            ToolScreen(tool!!) { Tools.open.value = null }
+        } else if (app != null) {
             BackHandler { openRepo = null }
             Details(app, allowed) { openRepo = null }
         } else {
             BackHandler(enabled = tab != Tab.UPDATES) { tab = Tab.UPDATES }
             Main(
                 apps, tab, { tab = it },
-                filter = when (tab) { Tab.UPDATES -> null; Tab.MINE -> mineFilter; Tab.MORE -> moreFilter },
+                filter = when (tab) { Tab.MINE -> mineFilter; Tab.MORE -> moreFilter; else -> null },
                 onFilter = { if (tab == Tab.MINE) mineFilter = it else moreFilter = it },
                 saved, allowed, onOpen = { openRepo = it.repo }, onSettings = { settings = true })
         }
     }
 
     if (settings) SettingsSheet { settings = false }
+    val question by Store.question.collectAsStateWithLifecycle()
+    question?.let { q ->
+        AlertDialog(
+            onDismissRequest = { q.answer.complete(false) },
+            title = { Text(q.title) },
+            text = { Text(q.text) },
+            confirmButton = { TextButton(onClick = { q.answer.complete(true) }) { Text(q.yes) } },
+            dismissButton = { TextButton(onClick = { q.answer.complete(false) }) { Text("Cancel") } },
+        )
+    }
     if (needsAllowing) AlertDialog(
         onDismissRequest = { needsAllowing = false },
         title = { Text("Let Knock-Off install apps") },
@@ -189,7 +204,7 @@ private fun Main(
             Wordmark(Modifier.weight(1f))
             IconButton(onClick = onSettings) { Icon(painterResource(R.drawable.ic_settings), contentDescription = "Settings") }
         }
-        val here = when (tab) { Tab.UPDATES -> emptyList(); Tab.MINE -> updates + current; Tab.MORE -> available }
+        val here = when (tab) { Tab.UPDATES -> emptyList(); Tab.MINE -> updates + current; Tab.MORE -> available; Tab.TOOLS -> emptyList() }
         val categories = here.groupingBy(::shelfOf).eachCount().entries.sortedWith(compareBy({ -it.value }, { it.key })).map { it.key }
         // A category can empty out, when its last app is installed or removed
         val chosen = filter?.takeIf { it in categories }
@@ -204,9 +219,10 @@ private fun Main(
                     verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
                     problem?.let { item(key = "problem") { Text(it, color = MaterialTheme.colorScheme.error) } }
-                    if (apps.isEmpty()) item(key = "empty") {
+                    if (apps.isEmpty() && tab != Tab.TOOLS) item(key = "empty") {
                         Empty(if (checking) "Setting out the stall…" else "Nothing on the stall yet", "Pull down to check GitHub for your apps.")
                     } else when (tab) {
+                        Tab.TOOLS -> toolsTab()
                         Tab.UPDATES -> updatesTab(updates, current, steps, installed, lastChecked, allowed, onOpen) { onTab(Tab.MINE) }
                         Tab.MINE -> {
                             if (updates.isEmpty() && current.isEmpty()) item(key = "none") {
@@ -474,6 +490,7 @@ private fun StepLine(step: Step, accent: Accent? = null) {
             )
         }
         Step.Installing -> Text("Installing…", style = style, color = soft)
+        is Step.Note -> Text(step.text, style = style, color = soft)
         is Step.Confirm -> Text("Android wants you to confirm", style = style, color = soft)
         is Step.Failed -> Text(step.reason, style = style, color = accent?.text ?: MaterialTheme.colorScheme.error)
     }
@@ -493,6 +510,7 @@ private fun MainButton(
     when {
         step is Step.Queued || step is Step.Downloading ->
             OutlinedButton(onClick = { Store.cancel(app) }, modifier = modifier, colors = outline) { Text("Cancel") }
+        step is Step.Note -> OutlinedButton(onClick = {}, enabled = false, modifier = modifier, colors = outline) { Text("Working") }
         step is Step.Installing -> OutlinedButton(onClick = {}, enabled = false, modifier = modifier, colors = outline) { Text("Installing") }
         step is Step.Confirm ->
             Button(onClick = { Store.confirm.value = step.intent }, modifier = modifier, colors = onCard ?: ButtonDefaults.buttonColors()) { Text("Confirm") }
@@ -666,11 +684,14 @@ private fun Details(app: StoreApp, allowed: Allowed, onBack: () -> Unit) {
                     // Android won't install an older version over a newer one
                     (have == null || Shelf.isNewer(r.version, have)) && (step == null || step is Step.Failed) ->
                         TextButton(onClick = { allowed { Store.install(app, r) } }) { Text("Install") }
+                    app.repo != OWN_REPO && (step == null || step is Step.Failed) ->
+                        TextButton(onClick = { allowed { Store.goBack(app, r) } }) { Text("Go back") }
                 }
             }
         }
-        if (have != null && app.releases.any { Shelf.isNewer(have, it.version) }) Text(
-            "To go back to an older version, uninstall ${app.name} first. That deletes its data.",
+        if (have != null && app.repo != OWN_REPO && app.releases.any { Shelf.isNewer(have, it.version) }) Text(
+            if (Store.held(app)) "You went back on purpose, so Update all and overnight updates skip ${app.latest.version}."
+            else "Going back keeps ${app.name}'s data. Android asks you to remove it, then to install the older one.",
             Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodySmall, color = soft,
         )
 

@@ -1,5 +1,6 @@
 package com.wellsey.knockoff
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -14,6 +15,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         Opening.play(this, savedInstanceState, R.raw.opening_knock, 0xFF12B886.toInt())
+        take(intent)
         setContent { KnockOffTheme { KnockOffUi() } }
         lifecycleScope.launch {
             // Android only lets us open its install screen while we're in front
@@ -28,9 +30,20 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        take(intent)
+    }
+
+    private fun take(intent: Intent?) {
+        intent?.getStringExtra("tool")?.let { name -> Tool.entries.firstOrNull { it.name.equals(name, ignoreCase = true) }?.let { Tools.open.value = it } }
+    }
+
     override fun onResume() {
         super.onResume()
         Store.rescan()
+        lifecycleScope.launch { Store.returnData() }
+        Problems.look()
         if (System.currentTimeMillis() - Store.lastChecked.value > 30 * 60 * 1000L) Store.check(force = false)
     }
 }
