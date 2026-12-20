@@ -7,20 +7,26 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        repo: [Natter, Rudder]
+        repo: [knock-off, Adios, are-we-still-on, Burrow, dead-letter, Folio-For-Android, Glimpse, Natter, Rudder, bants-android, Sundial, PocketTool, snippy, Tinto---Photo-Image-Editor]
     steps:
       - uses: actions/checkout@v4
-        with: { repository: "wellsey001/${{ matrix.repo }}", ref: openings }
+        with: { repository: "wellsey001/${{ matrix.repo }}", ref: suite }
       - uses: actions/setup-java@v4
-        with: { distribution: temurin, java-version: 17 }
+        with: { distribution: temurin, java-version: "${{ (matrix.repo == 'snippy' || matrix.repo == 'Tinto---Photo-Image-Editor') && '21' || '17' }}" }
+      - uses: actions/checkout@v4
+        with: { path: emu }
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: "${{ (matrix.repo == 'bants-android' || matrix.repo == 'Sundial') && '8.9' || '' }}" }
       - run: |
+          mkdir -p ~/.android; cp emu/test.keystore ~/.android/debug.keystore
+          grep -rl 612670679a1aebcd4339aecc80650edc5a401b7c8c2213b56e8b63fc2566dad6 --include=Suite.java . | xargs sed -i s/612670679a1aebcd4339aecc80650edc5a401b7c8c2213b56e8b63fc2566dad6/d84e5fe1848d1ceb3753d0df3777fd3424b7af31d9889451ede36e94da5801c5/
+          if [ ${{ matrix.repo }} = snippy ]; then cd mobile; npm install --no-audit --no-fund >/dev/null; cp node_modules/@capacitor/core/dist/capacitor.js www/capacitor.js; npx cap add android >/dev/null; node scripts/android-setup.js; npx cap sync android >/dev/null; cd android; fi
+          if [ ${{ matrix.repo }} = Tinto---Photo-Image-Editor ]; then cd mobile; npm install --no-audit --no-fund >/dev/null; cp -r ../src/renderer www; cp opening.js www/; sed -i 's#<body>#<body>\n<script src="opening.js"></script>#' www/index.html; sed -i "s#connect-src 'self' blob: data:#connect-src 'self' blob: data: https:#" www/index.html; npx cap add android >/dev/null; npx cap sync android >/dev/null; node android-setup.js; cd android; fi
           if [ ${{ matrix.repo }} = PocketTool ]; then node scripts/fetch-offline.mjs --no-models; node scripts/stamp-version.mjs; cd android; fi
           if [ -f gradlew ]; then chmod +x gradlew; G=./gradlew; else G=gradle; fi
-          V=Release; [ ${{ matrix.repo }} = Sundial ] && V=Debug; [ ${{ matrix.repo }} = bants-android ] && V=Debug
+          V=Release; [ ${{ matrix.repo }} = Sundial ] && V=Debug; [ ${{ matrix.repo }} = bants-android ] && V=Debug; [ ${{ matrix.repo }} = snippy ] && V=Debug; [ ${{ matrix.repo }} = Tinto---Photo-Image-Editor ] && V=Debug
           $G help -q --no-daemon >/dev/null 2>&1 || sleep 40
-          $G assemble$V --no-daemon > log.txt 2>&1 || { sleep 60; $G assemble$V --no-daemon > log.txt 2>&1; } || { grep -E "^e: |error:" log.txt | head; exit 1; }
+          $G assemble$V --no-daemon > log.txt 2>&1 || { sleep 60; $G assemble$V --no-daemon > log.txt 2>&1; } || { grep -E "^e: |error:|went wrong|> " log.txt | head -40; exit 1; }
           cp $(ls app/build/outputs/apk/*/*.apk | grep -v unsigned | head -1) $GITHUB_WORKSPACE/${{ matrix.repo }}.apk
       - uses: actions/upload-artifact@v4
         with: { name: "apk-${{ matrix.repo }}", path: "${{ matrix.repo }}.apk" }
