@@ -38,7 +38,7 @@ def setup():
         sh("content insert --uri content://com.android.contacts/data --bind raw_contact_id:i:1 --bind "+b)
     sh("content insert --uri content://sms/inbox --bind address:s:07700900123 --bind body:s:'Seen the zebra yet?' --bind date:l:%d"%(time.time()*1000))
     R("seeded", "events",sh("content query --uri content://com.android.calendar/events --projection title").strip()[-60:],"| sms",sh("content query --uri content://sms --projection body").strip()[-50:],"| contact data",len(sh("content query --uri content://com.android.contacts/data --projection data1").splitlines()))
-    put('<string name="list">[{&quot;id&quot;:&quot;a1&quot;,&quot;kind&quot;:&quot;Sonarr&quot;,&quot;type&quot;:&quot;Sonarr&quot;,&quot;name&quot;:&quot;My Sonarr&quot;,&quot;localUrl&quot;:&quot;http://10.0.2.2:8989&quot;,&quot;apiKey&quot;:&quot;SECRETKEY123&quot;}]</string>',"com.wellsey.rudder","services")
+    put('<string name="list">[{&quot;id&quot;:&quot;a1&quot;,&quot;type&quot;:&quot;SONARR&quot;,&quot;name&quot;:&quot;My Sonarr&quot;,&quot;local&quot;:&quot;http://10.0.2.2:8989&quot;,&quot;key&quot;:&quot;SECRETKEY123&quot;}]</string>',"com.wellsey.rudder","services")
     for p in ids.values():
         if p!=P and p not in WEB: put('<boolean name="on" value="false" />',p,"opening"); sh(f"monkey -p {p} -c android.intent.category.LAUNCHER 1"); time.sleep(3)
     sh("input keyevent 3"); dead=[p for p in ids.values() if p!=P and p not in WEB and not sh("pidof "+p).strip()]; R("not running after first open:",dead)
@@ -64,7 +64,7 @@ def restore():
     R("restore:",[a for a in texts() if "Put back " in a or "Not done" in a or "damaged" in a]); shot(4)
     for p in ("com.wellsey.rudder","com.wellsey.sundial","com.wellsey.folio"): sh(f"monkey -p {p} -c android.intent.category.LAUNCHER 1"); time.sleep(6)
     R("rudder after:", "locked" in pref("com.wellsey.rudder","services"), "plain left:", "SECRETKEY" in pref("com.wellsey.rudder","services"),"| sundial animation back off:",'value="false"' in pref("com.wellsey.sundial","opening"),"| folio off:",'value="false"' in pref("com.wellsey.folio","opening"))
-    sh("am start -n com.wellsey.rudder/.MainActivity"); time.sleep(5); R("rudder shows:",[a for a in texts() if "onarr" in a][:3]); shot(5)
+    sh("am start -n com.wellsey.rudder/.MainActivity"); time.sleep(5); tap("Settings",tries=2); time.sleep(3); R("rudder shows:",[a for a in texts() if "onarr" in a][:3]); shot(5)
 def search():
     ko("search"); time.sleep(2); sh("input text zebra"); time.sleep(12); R("search:",texts()); shot(6)
     sh("input keyevent 4"); time.sleep(1)
@@ -93,7 +93,15 @@ def burrow():
     sh("am force-stop com.wellsey.burrow"); sh("monkey -p com.wellsey.burrow -c android.intent.category.LAUNCHER 1"); time.sleep(6); tap2("Pictures"); m=[q for q in nodes() if q[0]=="zebra-beach.jpg"]
     if not m: R("burrow list:",texts()); return
     hold(m[0][1],m[0][2]); tap2("More"); R("burrow menu:",texts()); shot(21)
-for f in (setup,guard,backup,restore,search,look,crash,gig,call,burrow): step(f)
-print("CRASH",sh("logcat -d -b crash")[-3500:])
-step(share)
+def night():
+    sh("am force-stop com.wellsey.knockoff"); ko(); sh("input keyevent 3"); sh("settings put global auto_time 0"); sh("dumpsys battery set ac 1"); sh("date 122102302026.00"); time.sleep(2); sh("input keyevent 223"); time.sleep(2)
+    d=sh("dumpsys jobscheduler"); ids_=sorted(set(re.findall(r"JOB #u0a\d+/(\d+):[^\n]*com.wellsey.knockoff",d))); R("jobs",ids_,"now",sh("date").strip())
+    for _ in range(3):
+        for i in ids_: sh(f"cmd jobscheduler run -f com.wellsey.knockoff {i}")
+        time.sleep(25)
+        if "lastNight" in pref(P,"store"): break
+        d=sh("dumpsys jobscheduler"); ids_=sorted(set(re.findall(r"JOB #u0a\d+/(\d+):[^\n]*com.wellsey.knockoff",d)))
+    R("night:",re.findall(r'lastNight">([^<]*)',pref(P,"store"))); R("on server:",subprocess.run("sudo find /srv/backups -type f -printf '%f %s\\n'",shell=True,capture_output=True,text=True).stdout.strip())
+    sh("input keyevent 224"); sh("input keyevent 82"); ko("night"); shot(9); R(texts())
+for f in (setup,backup,restore,night): step(f)
 print("CRASH",sh("logcat -d -b crash")[-3500:])
