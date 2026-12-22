@@ -5,6 +5,8 @@ import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.DashPathEffect
 import android.graphics.LinearGradient
@@ -156,6 +158,8 @@ class OpeningClip(input: InputStream) {
     private val shapes: Array<Path>
     private val paints: Array<Array<Paint>>
     private val clips: Array<Array<Clip>>
+    private val images: Array<Bitmap>
+    private val picture = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val frames: Array<Array<Op>>
     private val matrix = Matrix()
     private val values = FloatArray(9).also { it[8] = 1f }
@@ -163,13 +167,20 @@ class OpeningClip(input: InputStream) {
 
     init {
         val d = DataInputStream(GZIPInputStream(input).buffered())
-        require(d.readInt() == 0x4F50454E && d.readByte().toInt() == 1)
+        require(d.readInt() == 0x4F50454E)
+        val version = d.readByte().toInt()
+        require(version == 1 || version == 2)
         fps = d.readFloat()
         background = d.readInt()
         shapes = Array(d.readShort().toInt()) { readPath(d) }
         val gradients = Array(d.readShort().toInt()) { readGradient(d) }
         paints = Array(d.readShort().toInt()) { readPaints(d, gradients) }
         clips = Array(d.readShort().toInt()) { Array(d.readUnsignedByte()) { Clip(d.readShort().toInt(), readPlace(d)) } }
+        // Version 2 adds pictures, such as a drawing of you
+        images = if (version == 2) Array(d.readShort().toInt()) {
+            val bytes = ByteArray(d.readInt()).also(d::readFully)
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+        } else emptyArray()
         frames = Array(d.readShort().toInt()) {
             Array(d.readShort().toInt()) {
                 val shape = d.readShort().toInt()
@@ -210,6 +221,12 @@ class OpeningClip(input: InputStream) {
             place(op.at, to?.at, k)
             canvas.concat(matrix)
             val alpha = if (to == null) op.alpha.toFloat() else op.alpha + (to.alpha - op.alpha) * k
+            if (op.paint < 0) {
+                picture.alpha = alpha.toInt()
+                canvas.drawBitmap(images[op.shape], 0f, 0f, picture)
+                canvas.restoreToCount(save)
+                continue
+            }
             for (p in paints[op.paint]) {
                 val full = p.alpha
                 p.alpha = (full * alpha / 255f).toInt()
