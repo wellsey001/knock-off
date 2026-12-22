@@ -1,21 +1,24 @@
 name: Emulator check
 on: { push: { branches: [emulator-check] } }
-permissions: { contents: read, actions: read }
+permissions: { contents: read }
 jobs:
   try:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: gh release download -R wellsey001/knock-off -p KnockOff.apk && mv KnockOff.apk knock-off.apk
-        env: { GH_TOKEN: "${{ github.token }}" }
+      - uses: actions/checkout@v4
+        with: { repository: wellsey001/knock-off, ref: logo-anim, path: ko }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
       - run: |
-          pip install pillow --break-system-packages -q; sudo apt-get update -q >/dev/null; sudo apt-get install -y -q samba smbclient >/dev/null; ls *.apk | wc -l
-          sudo mkdir -p /srv/backups; sudo useradd -M tester; sudo chown tester /srv/backups; printf 'pw12345\npw12345\n' | sudo smbpasswd -s -a tester
-          printf '[global]\nserver min protocol = SMB2\nmap to guest = Bad User\n[backups]\npath=/srv/backups\nvalid users = tester\nread only = no\n' | sudo tee /etc/samba/smb.conf >/dev/null; sudo systemctl restart smbd
+          cd ko; if [ -f gradlew ]; then chmod +x gradlew; G=./gradlew; else G=gradle; fi
+          $G assembleDebug --no-daemon -q > log.txt 2>&1 || { grep -E "^e: |error:" log.txt | head -20; exit 1; }
+          cp app/build/outputs/apk/debug/*.apk ../ko.apk
+          pip install pillow -q --break-system-packages
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
       - uses: reactivecircus/android-emulator-runner@v2
-        env: { GHT: "${{ github.token }}" }
-        with: { api-level: 34, arch: x86_64, target: google_apis, profile: pixel_6, script: timeout 2200 python3 -u check.py, disable-animations: true, ram-size: 4096M, emulator-options: "-no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot" }
+        with: { api-level: 34, arch: x86_64, target: google_apis, profile: pixel_6, script: python3 -u anim.py, disable-animations: false, emulator-options: "-no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot" }
       - if: always()
         run: for f in s*.jpg; do echo "IMG $f"; base64 -w 4000 $f | sed 's/^/B64 /'; done
