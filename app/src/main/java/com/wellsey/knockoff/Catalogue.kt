@@ -24,6 +24,7 @@ private val known = mapOf(
     "dead-letter" to Known("Dead Letter", "com.wellsey.deadletter", "Unsubscribes you from Gmail newsletters and bins the lot.", "docs/icon.png", "Email"),
     "gig-calendar" to Known("Earshot", "io.github.wellsey001.earshot", "Shows when the artists you listen to are playing nearby.", "icon-512.png", "Music"),
     "Folio-For-Android" to Known("Folio", "com.wellsey.folio", "Read, sign, fill in and rearrange PDFs.", "docs/icon.png", "Documents"),
+    "member-berries" to Known("'Member Berries", "com.wellsey.memberberries", "Your day, month or year from Immich, cut into a video by Snippy.", "docs/icon.png", "Photos"),
     "Glimpse" to Known("Glimpse", "com.wellsey.glimpse", "A fast, private photo gallery.", "docs/icon.png", "Photos"),
     "Natter" to Known("Natter", "com.wellsey.natter", "Phone, contacts and texts.", null, "Social"),
     "PocketTool" to Known("PocketTool", "com.wellsey.pockettool", "Everyday tools for images, PDFs, video and more.", "docs/logo.png", "Tools"),
