@@ -719,6 +719,7 @@ private fun SettingsSheet(onClose: () -> Unit) {
     ModalBottomSheet(onDismissRequest = onClose) {
         Column(Modifier.verticalScroll(rememberScrollState()).imePadding().padding(horizontal = 24.dp).padding(bottom = 28.dp)) {
             Text("Settings", style = MaterialTheme.typography.titleLarge)
+            com.wellsey.knockoff.SeasonalSetting()
             Row(Modifier.fillMaxWidth().padding(vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("Tell me about new versions", style = MaterialTheme.typography.titleMedium)

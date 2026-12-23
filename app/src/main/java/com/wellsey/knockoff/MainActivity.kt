@@ -1,6 +1,6 @@
 package com.wellsey.knockoff
 
-import android.content.Intent
+import androidx.compose.foundation.layout.fillMaxSizeandroid.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -16,7 +16,13 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         Opening.play(this, savedInstanceState, R.raw.opening_knock, 0xFF12B886.toInt())
         take(intent)
-        setContent { KnockOffTheme { KnockOffUi() } }
+        setContent {
+        androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize()) { KnockOffTheme {
+com.wellsey.knockoff.SeasonalTheme { KnockOffUi() }
+} 
+            com.wellsey.knockoff.SeasonalLayer()
+        }
+    }
         lifecycleScope.launch {
             // Android only lets us open its install screen while we're in front
             repeatOnLifecycle(Lifecycle.State.RESUMED) {
