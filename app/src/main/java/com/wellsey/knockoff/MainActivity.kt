@@ -1,6 +1,7 @@
 package com.wellsey.knockoff
 
-import androidx.compose.foundation.layout.fillMaxSizeandroid.content.Intent
+import androidx.compose.foundation.layout.fillMaxSize
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
