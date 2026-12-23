@@ -371,7 +371,7 @@ private fun LazyListScope.updatesTab(
 private fun Empty(title: String, text: String) {
     Column(Modifier.fillMaxWidth().padding(vertical = 40.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(Modifier.size(132.dp).clip(RoundedCornerShape(percent = 26)).background(Color(0xFF12B886))) {
-            Image(painterResource(R.drawable.ic_launcher_foreground), contentDescription = null, modifier = Modifier.fillMaxSize().scale(1.3f))
+            Image(painterResource(R.drawable.ic_launcher_foreground), contentDescription = null, modifier = Modifier.fillMaxSize().scale(1.5f))
         }
         Text(title, Modifier.padding(top = 20.dp), style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
         Text(
@@ -552,7 +552,7 @@ private fun AppIcon(app: StoreApp, have: String?, size: Dp) {
         local != null -> AsyncImage(local, contentDescription = null, modifier = Modifier.size(size))
         built != null -> Box(Modifier.size(size).clip(shape).background(built.second)) {
             // Launcher icons keep a margin around the picture; zoom past it
-            Image(painterResource(built.first), contentDescription = null, modifier = Modifier.fillMaxSize().scale(1.3f))
+            Image(painterResource(built.first), contentDescription = null, modifier = Modifier.fillMaxSize().scale(1.5f))
         }
         else -> {
             val accent = accentOf(app)
