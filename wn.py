@@ -28,37 +28,17 @@ def crash(tag):
     c=sh("logcat -d -b crash")
     if "FATAL" in c: print("CRASH",tag,c[-1500:]); sh("logcat -c -b crash")
 def start(): sh(f"am start -n {P}/.MainActivity"); time.sleep(9); calm()
-start(); shot(1); crash("open"); print("HOME",texts()[:40])
-# tomorrow
-day=tm.strftime("%A ")+str(tm.day)+tm.strftime(" %B")
-tap(day); time.sleep(3); shot(2); print("TOMORROW",texts()[:50]); crash("tomorrow")
-sh("input swipe 500 1500 500 700 400"); time.sleep(2); shot(3); print("TOMORROW2",texts()[:50])
-# quick add
-tap("Add a plan, e.g. Louvre 10am tomorrow"); time.sleep(1); sh("input text 'Sacre%sCoeur%s3pm%stomorrow'"); time.sleep(1); shot(4)
-tap("Add",last=True); time.sleep(3); shot(5); print("QUICK",texts()[:60]); crash("quick")
-time.sleep(6)
-# card menu
-tap("More for Louvre"); time.sleep(2); shot(6); tap("Move to another day"); time.sleep(2); shot(7); sh("input keyevent 4"); time.sleep(1)
-crash("menu")
-# ticket
-tap("Show ticket"); time.sleep(3); shot(8); crash("ticket"); sh("input keyevent 4"); time.sleep(2)
-# packing
-tap("Packing, 1 left"); time.sleep(3); tap("Toothbrush"); time.sleep(2); shot(9); crash("packing"); sh("input keyevent 4"); time.sleep(2)
-# edit a plan
-tap("Louvre"); time.sleep(4); sh("input swipe 500 1600 500 400 400"); time.sleep(1); sh("input swipe 500 1600 500 400 400"); time.sleep(2); shot(10); crash("stop"); print("STOP",texts()[:40])
-sh("input keyevent 4"); time.sleep(2); calm()
-# trip
-tap("Edit trip"); time.sleep(3); sh("input swipe 500 1500 500 700 400"); time.sleep(2); shot(11); crash("trip"); print("TRIP",texts()[:40]); sh("input keyevent 4"); time.sleep(2); calm()
-# settings
-tap("Settings"); time.sleep(3); shot(12); crash("settings"); sh("input keyevent 4"); time.sleep(2)
-# share and import
-tap("Share"); time.sleep(2); shot(13); sh("input keyevent 4"); time.sleep(1); sh("input keyevent 4"); time.sleep(1)
-start(); sh("input swipe 900 1100 100 1100 300"); time.sleep(1)
-tap("Bring in plans"); time.sleep(2); shot(14); tap("From your calendar"); time.sleep(3); shot(15); calm(); crash("import")
+start(); shot(1); crash("open")
+tap("Show ticket"); time.sleep(3); shot(2); crash("ticket"); print("TICKET",texts()[:8]); sh("input keyevent 4"); time.sleep(2)
+tap("Packing, 1 left"); time.sleep(3); tap("Toothbrush"); time.sleep(2); tap("Plug adaptor, not packed"); time.sleep(2); shot(3); crash("packing"); print("PACK",texts()[:20]); sh("input keyevent 4"); time.sleep(2)
+tap("Edit trip"); time.sleep(3); shot(4); sh("input swipe 500 1500 500 600 400"); time.sleep(2); shot(5); crash("trip"); print("TRIP",texts()[:40]); sh("input keyevent 4"); time.sleep(2); calm()
+tap("Settings"); time.sleep(3); sh("input swipe 500 1500 500 900 400"); time.sleep(1); shot(6); crash("settings"); print("SET",texts()[:30]); sh("input keyevent 4"); time.sleep(2)
+sh("input swipe 900 450 100 450 300"); time.sleep(1); shot(7); print("TOOLS",texts()[:30])
+tap("Share"); time.sleep(3); shot(8); sh("input keyevent 4"); time.sleep(2)
+tap("Bring in plans"); time.sleep(2); shot(9); tap("From your calendar"); time.sleep(3); shot(10); tap("Allow"); time.sleep(3); shot(11); crash("import"); print("IMPORT",texts()[:20])
 sh("input keyevent 4"); time.sleep(2)
-# a plan from another app
-sh(f"am start -a com.wellsey.wherenext.ADD --es name 'Flight BA304 to Nice' --es place 'Paris Orly' --es date {d(today+datetime.timedelta(5))} --es time 09:30 --es ref RXJ34P")
-time.sleep(4); shot(16); crash("add"); print("ADD",texts()[:30]); tap("Save plan"); time.sleep(3); shot(17); print("STRETCH",texts()[:20]); tap("Stretch it"); time.sleep(4); shot(18); crash("stretch")
-# dead letter's bookings screen
-sh("am start -a com.wellsey.deadletter.BOOKINGS"); time.sleep(5); shot(19); crash("dl"); print("DL",texts()[:20])
-print("routes", sh(f"run-as {P} cat shared_prefs/trips.xml")[:1500].count("min&quot;"), "weather", sh(f"run-as {P} ls shared_prefs"))
+day=tm.strftime("%A ")+str(tm.day)+tm.strftime(" %B"); start(); tap(day); time.sleep(2)
+tap("Louvre"); time.sleep(4)
+for k in range(3): sh("input swipe 500 1800 500 500 300"); time.sleep(1)
+shot(12); crash("stop"); print("STOP",texts()[-20:])
+c=sh("logcat -d -b crash"); print("CRASHLOG", c[:2500].replace("\n"," | "))
