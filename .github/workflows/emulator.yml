@@ -7,18 +7,25 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
-        with: { repository: wellsey001/knock-off, ref: logo-anim, path: ko }
+        with: { repository: wellsey001/where-next, ref: next-features, path: wn }
+      - uses: actions/checkout@v4
+        with: { repository: wellsey001/dead-letter, ref: next-features, path: dl }
+      - uses: actions/checkout@v4
+        with: { repository: wellsey001/are-we-still-on, ref: next-features, path: so }
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 17 }
       - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: "8.9" }
       - run: |
-          cd ko; if [ -f gradlew ]; then chmod +x gradlew; G=./gradlew; else G=gradle; fi
-          $G assembleDebug --no-daemon -q > log.txt 2>&1 || { grep -E "^e: |error:" log.txt | head -20; exit 1; }
-          cp app/build/outputs/apk/debug/*.apk ../ko.apk
+          for r in wn dl so; do
+            (cd $r; if [ -f gradlew ]; then chmod +x gradlew; G=./gradlew; else G=gradle; fi
+             $G testDebugUnitTest assembleDebug --no-daemon -q > log.txt 2>&1 || { echo "BUILD FAILED $r"; grep -E "^e: |error:|FAILED|Test.*>" log.txt | head -30; exit 1; }
+             cp app/build/outputs/apk/debug/*.apk ../$r.apk) || exit 1
+          done
           pip install pillow -q --break-system-packages
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
       - uses: reactivecircus/android-emulator-runner@v2
-        with: { api-level: 34, arch: x86_64, target: google_apis, profile: pixel_6, script: python3 -u anim.py, disable-animations: false, emulator-options: "-no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot" }
+        with: { api-level: 34, arch: x86_64, target: google_apis, profile: pixel_6, script: python3 -u wn.py, disable-animations: false, emulator-options: "-no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot" }
       - if: always()
         run: for f in s*.jpg; do echo "IMG $f"; base64 -w 4000 $f | sed 's/^/B64 /'; done
