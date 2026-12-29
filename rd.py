@@ -15,19 +15,21 @@ def crash(tag):
 n=0
 def snap(tag):
     global n; n+=1; shot(n); print("SHOT",n,tag,texts()[:25])
-for build in ["new"]:
-    print("install", build, adb(f"install -r rud_{build}.apk").strip()[-20:])
-    sh(f"pm grant {P} android.permission.POST_NOTIFICATIONS")
-    print(sh(f"run-as {P} sh -c 'mkdir -p shared_prefs && cp /data/local/tmp/services.xml /data/local/tmp/opening.xml shared_prefs/'"))
-    sh(f"am start -n {P}/.MainActivity"); time.sleep(14); calm()
-    snap(build+" home"); crash("home")
-    sh("input swipe 540 1900 540 700 400"); time.sleep(3); snap(build+" home2")
-    sh("input swipe 540 1900 540 700 400"); time.sleep(3); snap(build+" home3"); crash("home3")
-    tap("Activity"); time.sleep(5); sh("input swipe 540 1900 540 900 400"); time.sleep(2); snap(build+" downloads"); crash("downloads")
-    sh(f"am force-stop {P}"); sh(f"am start -n {P}/.MainActivity"); time.sleep(10); calm()
-    tap("Settings"); time.sleep(4); snap(build+" settings"); crash("settings")
-    tap("Alerts"); time.sleep(3); snap(build+" alerts"); crash("alerts")
-    sh("input swipe 540 1900 540 700 400"); time.sleep(2); snap(build+" alerts2")
-    sh("input keyevent 4"); time.sleep(2); tap("Automation"); time.sleep(3); snap(build+" automation"); crash("automation")
-    sh("cmd uimode night yes"); time.sleep(3); sh("input keyevent 4"); time.sleep(1); sh("input keyevent 4"); time.sleep(3); calm(); snap(build+" home dark")
-    sh(f"pm clear {P}"); time.sleep(2)
+sh("cmd uimode night yes"); time.sleep(3)
+build="dark"
+print("install", adb("install -r rud_new.apk").strip()[-20:])
+sh(f"pm grant {P} android.permission.POST_NOTIFICATIONS")
+sh(f"run-as {P} sh -c 'mkdir -p shared_prefs && cp /data/local/tmp/services.xml /data/local/tmp/opening.xml shared_prefs/'")
+def start():
+    sh(f"am start -n {P}/.MainActivity"); time.sleep(10); calm()
+start(); time.sleep(4); snap("home"); crash("home")
+sh("input swipe 540 1900 540 700 400"); time.sleep(2); snap("home2")
+for t in ["Library","Activity","Server"]:
+    start(); tap(t); time.sleep(5); snap(t); crash(t)
+    sh("input swipe 540 1900 540 800 400"); time.sleep(2); snap(t+"2")
+start(); tap("Library"); time.sleep(4); tap("Films"); time.sleep(3); snap("films")
+start(); tap("Activity"); time.sleep(4); tap("Calendar"); time.sleep(4); snap("calendar"); crash("calendar")
+start(); tap("Library"); time.sleep(4); tap("Harbour Lights"); time.sleep(5); snap("detail"); crash("detail")
+for page in ["Services","Look & lock","About","Alerts"]:
+    start(); tap("Settings"); time.sleep(3); tap(page); time.sleep(3); snap("settings "+page); crash(page)
+    sh("input swipe 540 1900 540 700 400"); time.sleep(2); snap("settings "+page+" 2")
