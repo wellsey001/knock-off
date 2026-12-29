@@ -7,15 +7,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
-        with: { repository: wellsey001/rudder, ref: main, path: old }
-      - uses: actions/checkout@v4
         with: { repository: wellsey001/rudder, ref: overhaul, path: new }
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 17 }
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: "8.9" }
       - run: |
-          for r in new old; do
+          for r in new; do
             (cd $r; if [ -f gradlew ]; then chmod +x gradlew; G=./gradlew; else G=gradle; fi
              $G assembleDebug --no-daemon -q > log.txt 2>&1 || { echo "BUILD FAILED $r"; grep -E "^e: |error:|FAILED" log.txt | head -40; exit 1; }
              cp app/build/outputs/apk/debug/*.apk ../rud_$r.apk) || exit 1

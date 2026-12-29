@@ -15,7 +15,7 @@ def crash(tag):
 n=0
 def snap(tag):
     global n; n+=1; shot(n); print("SHOT",n,tag,texts()[:25])
-for build in ["old","new"]:
+for build in ["new"]:
     print("install", build, adb(f"install -r rud_{build}.apk").strip()[-20:])
     sh(f"pm grant {P} android.permission.POST_NOTIFICATIONS")
     print(sh(f"run-as {P} sh -c 'mkdir -p shared_prefs && cp /data/local/tmp/services.xml /data/local/tmp/opening.xml shared_prefs/'"))
@@ -23,12 +23,11 @@ for build in ["old","new"]:
     snap(build+" home"); crash("home")
     sh("input swipe 540 1900 540 700 400"); time.sleep(3); snap(build+" home2")
     sh("input swipe 540 1900 540 700 400"); time.sleep(3); snap(build+" home3"); crash("home3")
-    sh("input swipe 540 600 540 2000 200"); sh("input swipe 540 600 540 2000 200"); time.sleep(2)
-    tap("Signal Hill"); time.sleep(5); snap(build+" detail"); crash("detail")
-    sh("input swipe 540 1900 540 800 400"); time.sleep(2); snap(build+" detail2")
-    sh("input keyevent 4"); time.sleep(2)
-    tap("Activity"); time.sleep(5); snap(build+" downloads"); crash("downloads")
+    tap("Activity"); time.sleep(5); sh("input swipe 540 1900 540 900 400"); time.sleep(2); snap(build+" downloads"); crash("downloads")
     sh(f"am force-stop {P}"); sh(f"am start -n {P}/.MainActivity"); time.sleep(10); calm()
     tap("Settings"); time.sleep(4); snap(build+" settings"); crash("settings")
     tap("Alerts"); time.sleep(3); snap(build+" alerts"); crash("alerts")
+    sh("input swipe 540 1900 540 700 400"); time.sleep(2); snap(build+" alerts2")
+    sh("input keyevent 4"); time.sleep(2); tap("Automation"); time.sleep(3); snap(build+" automation"); crash("automation")
+    sh("cmd uimode night yes"); time.sleep(3); sh("input keyevent 4"); time.sleep(1); sh("input keyevent 4"); time.sleep(3); calm(); snap(build+" home dark")
     sh(f"pm clear {P}"); time.sleep(2)
