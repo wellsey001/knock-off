@@ -16,6 +16,7 @@ n=0
 def snap(tag):
     global n; n+=1; shot(n); print("SHOT",n,tag,texts()[:25])
 print("install", adb("install -r rud_new.apk").strip()[-20:])
+sh(f"pm grant {P} android.permission.POST_NOTIFICATIONS")
 sh(f"run-as {P} sh -c 'mkdir -p shared_prefs && cp /data/local/tmp/services.xml /data/local/tmp/opening.xml shared_prefs/'")
 sh(f"am start -n {P}/.MainActivity"); time.sleep(12); calm()
 tap("Activity"); time.sleep(6)
