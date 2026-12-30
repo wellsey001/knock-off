@@ -28,7 +28,7 @@ def where(name):
 y=where("Signal Hill")+150; print("card y",y)
 sh(f"input swipe 850 {y} 450 {y} 60"); time.sleep(2); print("after flick, still there:", where("Signal Hill") is not None); snap("after flick")
 sh(f"input swipe 900 {y} 500 {y} 700"); time.sleep(2); print("after short slow drag, still there:", where("Signal Hill") is not None)
-sh(f"input swipe 1040 {y} 60 {y} 1200"); time.sleep(2); snap("after long drag"); print("after long drag:", [t for t in texts() if "removed" in t or "Undo" in t or t=="Signal Hill"])
+sh(f"input swipe 990 {y} 90 {y} 1200"); time.sleep(2); snap("after long drag"); print("after long drag:", [t for t in texts() if "removed" in t or "Undo" in t or t=="Signal Hill"])
 y=where("Copper Street"); print("card2 y",y)
 sh(f"input swipe 540 {y} 540 {y} 900"); time.sleep(2); snap("sheet open"); print("SHEET", texts()[:8])
 sh("input swipe 540 1700 540 1950 80"); time.sleep(2); snap("after small flick"); print("SHEET after flick", texts()[:8])
