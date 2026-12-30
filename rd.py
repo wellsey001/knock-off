@@ -15,6 +15,25 @@ def crash(tag):
 n=0
 def snap(tag):
     global n; n+=1; shot(n); print("SHOT",n,tag,texts()[:25])
+print("install", adb("install -r rud_new.apk").strip()[-20:])
+sh(f"run-as {P} sh -c 'mkdir -p shared_prefs && cp /data/local/tmp/services.xml /data/local/tmp/opening.xml shared_prefs/'")
+sh(f"am start -n {P}/.MainActivity"); time.sleep(12); calm()
+tap("Activity"); time.sleep(6)
+import re
+def where(name):
+    x=subprocess.run("adb exec-out uiautomator dump /dev/tty",shell=True,capture_output=True,text=True).stdout
+    m=re.search(r'text="'+re.escape(name)+r'"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"',x)
+    return (int(m.group(2))+int(m.group(4)))//2 if m else None
+y=where("Signal Hill"); print("card y",y)
+sh(f"input swipe 950 {y} 650 {y} 60"); time.sleep(2); print("after flick, still there:", where("Signal Hill") is not None); snap("after flick")
+sh(f"input swipe 950 {y} 600 {y} 700"); time.sleep(2); print("after short slow drag, still there:", where("Signal Hill") is not None)
+sh(f"input swipe 1030 {y} 120 {y} 900"); time.sleep(2); snap("after long drag"); print("after long drag:", texts()[:12])
+y=where("Copper Street"); print("card2 y",y)
+sh(f"input swipe 540 {y} 540 {y} 900"); time.sleep(2); snap("sheet open"); print("SHEET", texts()[:8])
+sh("input swipe 540 1700 540 1950 80"); time.sleep(2); snap("after small flick"); print("SHEET after flick", texts()[:8])
+sh("input swipe 540 1450 540 2350 700"); time.sleep(2); snap("after big drag"); print("SHEET after big drag", texts()[:8])
+c=sh("logcat -d -b crash"); print("CRASHLOG", c[:1500].replace("\n"," | "))
+import sys; sys.exit(0)
 sh("cmd uimode night yes"); time.sleep(3)
 build="dark"
 print("install", adb("install -r rud_new.apk").strip()[-20:])
